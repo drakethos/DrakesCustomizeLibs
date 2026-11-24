@@ -9,6 +9,9 @@ namespace DrakeModsLibs.Patches;
 [HarmonyPriority(500)]
 public static class InventoryGridDisplayTooltipPatch
 {
+    // Libs is compiled into each mod: only the copy that owns the Libs patches applies this (see HarmonyPatchHub).
+    static bool Prepare() => DrakeModsLibs.HarmonyPatchHub.Applying;
+
     [HarmonyPostfix]
     static void ApplyDisplayTooltip(InventoryGrid __instance, ItemDrop.ItemData? item, UITooltip tooltip)
     {

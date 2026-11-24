@@ -24,6 +24,9 @@ namespace DrakeModsLibs.Patches;
 [HarmonyPatch]
 internal static class ItemLookPatches
 {
+    // Libs is compiled into each mod: only the copy that owns the Libs patches applies this (see HarmonyPatchHub).
+    static bool Prepare() => DrakeModsLibs.HarmonyPatchHub.Applying;
+
     // The Humanoid equipment fields are protected/private in the real game (only public in the publicized refs we
     // compile against), so direct access throws FieldAccessException at runtime. Read them through reflection.
     static FieldInfo? HumanoidField(string name) => AccessTools.Field(typeof(Humanoid), name);

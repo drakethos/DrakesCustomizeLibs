@@ -24,7 +24,81 @@ public static class DrakeTabHost
     const float StripOffsetY = 178f;
     const float StripOffsetX = 8f;
 
-    static readonly List<DrakeTabRegistration> Registrations = new List<DrakeTabRegistration>();
+    // Tabs are shared by every Drake mod (Runtime/LibsShared). Shape: { string id, string title, int basePriority,
+    // Func<ItemData,bool> isAvailable, Action<ItemData,string,Transform> show, Func<ItemData,bool> claimDefault,
+    // Action? hide, Func<string> getHintPhrase, Func<string> getTitle }. Priority changes (SetPriority) live in
+    // "tabhost.priorities" (id -> priority).
+    static readonly Runtime.SharedRegistry<DrakeTabRegistration> Registry = new(
+        "tabhost.tabs",
+        r => new object?[]
+        {
+            r.Id, r.FallbackTitle, r.BasePriority, r.IsAvailable,
+            (Action<ItemDrop.ItemData, string, Transform>)((item, tabId, root) => r.Show(new DrakeTabPageContext(item, tabId, root))),
+            r.ClaimDefault, r.Hide, r.GetHintPhrase, r.GetTitle,
+        },
+        f =>
+        {
+            var show = (Action<ItemDrop.ItemData, string, Transform>)f[4]!;
+            var reg = new DrakeTabRegistration((string)f[0]!, (string)f[1]!, (int)f[2]!, (Func<ItemDrop.ItemData, bool>)f[3]!,
+                ctx => show(ctx.Item, ctx.TabId, ctx.ContentRoot), (Func<ItemDrop.ItemData, bool>?)f[5], (Action?)f[6],
+                (Func<string>?)f[7], (Func<string>?)f[8]);
+            ApplyConfigOverride(reg);
+            return reg;
+        });
+
+    static Dictionary<string, int> PriorityChanges =>
+        Runtime.LibsShared.GetOrAdd("tabhost.priorities", () => new Dictionary<string, int>(StringComparer.Ordinal));
+
+    static int _regsRev = -1;
+    static DrakeTabRegistration[] _regs = Array.Empty<DrakeTabRegistration>();
+
+    /// <summary>All registered tabs (every Drake mod's), with priority changes applied.</summary>
+    static DrakeTabRegistration[] Registrations
+    {
+        get
+        {
+            var rev = Runtime.LibsShared.Revision;
+            if (rev == _regsRev)
+                return _regs;
+            var items = Registry.Items;
+            var changes = PriorityChanges;
+            lock (changes)
+            {
+                foreach (var reg in items)
+                {
+                    if (changes.TryGetValue(reg.Id, out var p))
+                    {
+                        reg.Priority = p;
+                        ApplyConfigOverride(reg);
+                    }
+                }
+            }
+            _regs = items;
+            _regsRev = rev;
+            return items;
+        }
+    }
+
+    /// <summary>
+    /// The copy that owns the Libs patches runs the one tab window; every other copy forwards to it
+    /// (published as "op.tabhost.*" in Runtime/LibsShared).
+    /// </summary>
+    static bool Remote => !Runtime.LibsHost.IsOwner && Runtime.LibsShared.Get("op.tabhost.state") != null;
+
+    static object?[] RemoteState() =>
+        Runtime.LibsShared.OwnerOp<Func<object?[]>>("tabhost.state")?.Invoke() ?? new object?[] { false, null, null };
+
+    internal static void PublishOwnerOps()
+    {
+        Runtime.LibsShared.PublishOwnerOp("tabhost.open",
+            (Func<ItemDrop.ItemData?, string?, Action?, ICollection<string>?, bool>)LocalOpenForItem);
+        Runtime.LibsShared.PublishOwnerOp("tabhost.notifyClosed", (Action<string?>)LocalNotifyFeatureClosed);
+        Runtime.LibsShared.PublishOwnerOp("tabhost.close", (Action)LocalClose);
+        Runtime.LibsShared.PublishOwnerOp("tabhost.hideStrip", (Action)HideStrip);
+        Runtime.LibsShared.PublishOwnerOp("tabhost.state",
+            (Func<object?[]>)(() => new object?[] { LocalIsOpen, _activeTabId, _currentItem }));
+    }
+
     static GameObject? _stripRoot;
     static RectTransform? _tabStrip;
     static readonly List<Button> _tabButtons = new List<Button>();
@@ -33,11 +107,13 @@ public static class DrakeTabHost
     static Action? _onClosed;
     static bool _opening;
 
-    public static bool IsOpen =>
+    static bool LocalIsOpen =>
         _currentItem != null && (!string.IsNullOrEmpty(_activeTabId) || (_stripRoot && _stripRoot.activeSelf));
 
-    public static string? ActiveTabId => _activeTabId;
-    public static ItemDrop.ItemData? CurrentItem => _currentItem;
+    public static bool IsOpen => Remote ? (bool)RemoteState()[0]! : LocalIsOpen;
+
+    public static string? ActiveTabId => Remote ? (string?)RemoteState()[1] : _activeTabId;
+    public static ItemDrop.ItemData? CurrentItem => Remote ? (ItemDrop.ItemData?)RemoteState()[2] : _currentItem;
 
     public static void Register(
         string id,
@@ -53,21 +129,12 @@ public static class DrakeTabHost
         if (string.IsNullOrEmpty(id))
             return;
 
-        for (var i = 0; i < Registrations.Count; i++)
-        {
-            if (Registrations[i].Id == id)
-            {
-                Registrations[i] = new DrakeTabRegistration(
-                    id, title, priority, isAvailable, show, claimDefault, hide, getHintPhrase, getTitle);
-                ApplyConfigOverride(Registrations[i]);
-                return;
-            }
-        }
-
+        // A second registration with the same id replaces the first.
+        Registry.RemoveWhere(f => (string?)f[0] == id);
         var reg = new DrakeTabRegistration(
             id, title, priority, isAvailable, show, claimDefault, hide, getHintPhrase, getTitle);
         ApplyConfigOverride(reg);
-        Registrations.Add(reg);
+        Registry.Add(reg);
     }
 
     /// <summary>Registered tabs that <see cref="DrakeTabRegistration.IsAvailable"/> accepts for this item (usable now).</summary>
@@ -89,8 +156,10 @@ public static class DrakeTabHost
         var reg = Find(id);
         if (reg == null)
             return;
-        reg.Priority = priority;
-        ApplyConfigOverride(reg);
+        var changes = PriorityChanges;
+        lock (changes)
+            changes[id] = priority;
+        Runtime.LibsShared.Bump();
     }
 
     public static void RaisePriority(string id, int delta) =>
@@ -118,6 +187,13 @@ public static class DrakeTabHost
 
     /// <summary>Same as <see cref="OpenForItem(ItemDrop.ItemData?, string?, Action?)"/>, leaving out the tabs in <paramref name="excludeTabIds"/>.</summary>
     public static bool OpenForItem(ItemDrop.ItemData? item, string? preferredTabId, Action? onClosed, ICollection<string>? excludeTabIds)
+    {
+        if (Remote && Runtime.LibsShared.OwnerOp<Func<ItemDrop.ItemData?, string?, Action?, ICollection<string>?, bool>>("tabhost.open") is { } open)
+            return open(item, preferredTabId, onClosed, excludeTabIds);
+        return LocalOpenForItem(item, preferredTabId, onClosed, excludeTabIds);
+    }
+
+    static bool LocalOpenForItem(ItemDrop.ItemData? item, string? preferredTabId, Action? onClosed, ICollection<string>? excludeTabIds)
     {
         if (item == null || GUIManager.Instance == null || !GUIManager.CustomGUIFront)
             return false;
@@ -153,6 +229,16 @@ public static class DrakeTabHost
     /// </summary>
     public static void NotifyFeatureClosed(string? tabId = null)
     {
+        if (Remote && Runtime.LibsShared.OwnerOp<Action<string?>>("tabhost.notifyClosed") is { } notify)
+        {
+            notify(tabId);
+            return;
+        }
+        LocalNotifyFeatureClosed(tabId);
+    }
+
+    static void LocalNotifyFeatureClosed(string? tabId)
+    {
         if (_opening)
             return;
         if (!string.IsNullOrEmpty(tabId) && _activeTabId != null && _activeTabId != tabId)
@@ -167,6 +253,16 @@ public static class DrakeTabHost
     }
 
     public static void Close()
+    {
+        if (Remote && Runtime.LibsShared.OwnerOp<Action>("tabhost.close") is { } close)
+        {
+            close();
+            return;
+        }
+        LocalClose();
+    }
+
+    static void LocalClose()
     {
         if (_opening)
             return;
@@ -331,7 +427,13 @@ public static class DrakeTabHost
     }
 
     /// <summary>A window in the new look has its own tab row; hide this strip while it is up (it returns for tabs that haven't moved).</summary>
-    internal static void HideStripForToolkit() => HideStrip();
+    internal static void HideStripForToolkit()
+    {
+        if (Remote && Runtime.LibsShared.OwnerOp<Action>("tabhost.hideStrip") is { } hide)
+            hide();
+        else
+            HideStrip();
+    }
 
     static void HideStrip()
     {

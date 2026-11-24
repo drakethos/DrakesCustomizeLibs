@@ -11,15 +11,26 @@ namespace DrakeModsLibs.API;
 /// </summary>
 public static class PieceInteractionClaims
 {
-    static readonly List<(string owner, Func<Piece, bool> claims)> Claims = new();
+    sealed class Claim
+    {
+        public string Owner = "";
+        public Func<Piece, bool> Claims = null!;
+    }
+
+    // Shared by every Drake mod (Runtime/LibsShared). Shape: { string owner, Func<Piece, bool> claims }.
+    // DrakesServerTeams adds to this list directly (no Libs reference), so keep the shape.
+    static readonly Runtime.SharedRegistry<Claim> Registry = new(
+        "pieceClaims",
+        c => new object?[] { c.Owner, c.Claims },
+        f => new Claim { Owner = (string)f[0]!, Claims = (Func<Piece, bool>)f[1]! });
 
     /// <summary>Claim pieces for the owner mod. <paramref name="claims"/> must be cheap (it runs while hovering and on Use). A second call with the same owner replaces the first.</summary>
     public static void Register(string owner, Func<Piece, bool> claims)
     {
         if (string.IsNullOrWhiteSpace(owner) || claims == null)
             return;
-        Claims.RemoveAll(c => string.Equals(c.owner, owner, StringComparison.OrdinalIgnoreCase));
-        Claims.Add((owner, claims));
+        Registry.RemoveWhere(f => string.Equals((string?)f[0], owner, StringComparison.OrdinalIgnoreCase));
+        Registry.Add(new Claim { Owner = owner, Claims = claims });
     }
 
     /// <summary>True when some mod has claimed this piece's Shift+Use. Customization mods skip claimed pieces.</summary>
@@ -30,12 +41,12 @@ public static class PieceInteractionClaims
     {
         if (piece == null)
             return null;
-        foreach (var (owner, claims) in Claims)
+        foreach (var c in Registry.Items)
         {
             try
             {
-                if (claims(piece))
-                    return owner;
+                if (c.Claims(piece))
+                    return c.Owner;
             }
             catch
             {

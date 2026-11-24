@@ -42,7 +42,7 @@ public static class CustomizeLibsAPI
 
     public static void RegisterDisplayNameModifier(IDisplayNameModifier modifier)
     {
-        if (modifier != null && !CustomizeLibsRuntime.DisplayNameModifiers.Contains(modifier))
+        if (modifier != null && !CustomizeLibsRuntime.Contains(CustomizeLibsRuntime.DisplayNameModifiers, modifier))
             CustomizeLibsRuntime.DisplayNameModifiers.Add(modifier);
     }
 

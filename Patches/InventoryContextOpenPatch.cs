@@ -13,6 +13,9 @@ namespace DrakeModsLibs.Patches;
 [HarmonyPatch]
 public static class InventoryContextOpenPatch
 {
+    // Libs is compiled into each mod: only the copy that owns the Libs patches applies this (see HarmonyPatchHub).
+    static bool Prepare() => DrakeModsLibs.HarmonyPatchHub.Applying;
+
     [HarmonyPatch(typeof(InventoryGui), nameof(InventoryGui.Awake))]
     [HarmonyPostfix]
     [HarmonyPriority(Priority.Last)]

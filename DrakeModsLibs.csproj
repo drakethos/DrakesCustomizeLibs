@@ -105,6 +105,10 @@
     <Compile Include="Patches\ItemTooltipPatches.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Runtime\CustomizeLibsRuntime.cs" />
+    <Compile Include="Runtime\LibsShared.cs" />
+    <Compile Include="Runtime\LibsHost.cs" />
+    <Compile Include="DrakeLibs.cs" />
+    <Compile Include="Testing\LibsTestHooks.cs" />
     <Compile Include="Sync\DrakeConfigSync.cs" />
     <Compile Include="Stack\StackIdentity.cs" />
     <Compile Include="Permissions\DrakeItemCategory.cs" />

@@ -133,6 +133,9 @@ internal static class CharacterMessageInvoker
 [HarmonyPatch(typeof(Character), nameof(Character.ShowPickupMessage))]
 internal static class CharacterShowPickupMessagePatch
 {
+    // Libs is compiled into each mod: only the copy that owns the Libs patches applies this (see HarmonyPatchHub).
+    static bool Prepare() => DrakeModsLibs.HarmonyPatchHub.Applying;
+
     [HarmonyPrefix]
     static bool Prefix(Character __instance, ItemDrop.ItemData item, int amount)
     {
@@ -152,6 +155,9 @@ internal static class CharacterShowPickupMessagePatch
 [HarmonyPatch(typeof(Character), nameof(Character.ShowRemovedMessage))]
 internal static class CharacterShowRemovedMessagePatch
 {
+    // Libs is compiled into each mod: only the copy that owns the Libs patches applies this (see HarmonyPatchHub).
+    static bool Prepare() => DrakeModsLibs.HarmonyPatchHub.Applying;
+
     [HarmonyPrefix]
     static bool Prefix(Character __instance, ItemDrop.ItemData item, int amount)
     {
@@ -173,6 +179,9 @@ public static class Patches
     [HarmonyPatch(typeof(ItemDrop))]
     public static class HoverTextPatch
     {
+        // Libs is compiled into each mod: only the copy that owns the Libs patches applies this (see HarmonyPatchHub).
+        static bool Prepare() => DrakeModsLibs.HarmonyPatchHub.Applying;
+
         [HarmonyPatch(nameof(ItemDrop.GetHoverText))]
         [HarmonyPostfix]
         static void FixHoverText(ItemDrop __instance, ref string __result)
@@ -214,6 +223,9 @@ public static class Patches
 [HarmonyPatch(typeof(ItemStand))]
 public static class ItemStandPatch
 {
+    // Libs is compiled into each mod: only the copy that owns the Libs patches applies this (see HarmonyPatchHub).
+    static bool Prepare() => DrakeModsLibs.HarmonyPatchHub.Applying;
+
     /// <summary>
     /// Recomputes <c>m_currentItemName</c> on all loaded stands from each stand's rename ZDO cache + live
     /// durability prefix. Does not mutate <see cref="ItemDrop.ItemData"/> / ObjectDB prefabs.

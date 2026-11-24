@@ -22,6 +22,7 @@ public sealed class DrakeTabRegistration
         Id = string.IsNullOrEmpty(id) ? throw new ArgumentException("Tab id required.", nameof(id)) : id;
         _fallbackTitle = string.IsNullOrEmpty(title) ? id : title;
         Priority = priority;
+        BasePriority = priority;
         IsAvailable = isAvailable ?? (_ => false);
         Show = show ?? (_ => { });
         ClaimDefault = claimDefault ?? (_ => false);
@@ -31,6 +32,12 @@ public sealed class DrakeTabRegistration
     }
 
     readonly string _fallbackTitle;
+
+    /// <summary>The title given at registration (used when another mod's copy of Libs rebuilds this tab).</summary>
+    internal string FallbackTitle => _fallbackTitle;
+
+    /// <summary>The priority given at registration, before config overrides and <see cref="DrakeTabHost.SetPriority"/>.</summary>
+    public int BasePriority { get; }
 
     public string Id { get; }
 

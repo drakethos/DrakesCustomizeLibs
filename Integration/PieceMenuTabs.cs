@@ -109,13 +109,38 @@ public static class PieceMenuTabs
     /// <summary>LockSmith's own Lock / Ward / Groups group id (host-side; not a registered extra).</summary>
     public const string LockSmithGroup = "locksmith";
 
-    static readonly List<PieceMenuTab> Tabs = new();
+    // Shared by every Drake mod (Runtime/LibsShared). Shape: { string id, string title, Func<Container,bool> appliesTo,
+    // Action<Component, VisualElement, bool, Action> build, string group, bool isRoot,
+    // Func<Func<Component,bool>?> appliesToHost, Func<bool> leads }
+    static readonly Runtime.SharedRegistry<PieceMenuTab> Registry = new(
+        "pieceMenuTabs",
+        t => new object?[]
+        {
+            t.Id, t.Title, t.AppliesTo,
+            (Action<Component, VisualElement, bool, Action>)((host, body, canManage, rebuild) =>
+                t.Build(new PieceMenuTabContext(host, body, canManage, rebuild))),
+            t.Group, t.IsRoot,
+            (Func<Func<Component, bool>?>)(() => t.AppliesToHost),
+            (Func<bool>)(() => t.Leads),
+        },
+        f =>
+        {
+            var build = (Action<Component, VisualElement, bool, Action>)f[3]!;
+            return new PieceMenuTab((string)f[0]!, (string)f[1]!, (Func<Container, bool>)f[2]!,
+                ctx => build(ctx.Host, ctx.Body, ctx.CanManage, ctx.Rebuild), (string)f[4]!, (bool)f[5]!)
+            {
+                AppliesToHost = ((Func<Func<Component, bool>?>)f[6]!)(),
+                Leads = ((Func<bool>)f[7]!)(),
+            };
+        });
+
+    static PieceMenuTab[] Tabs => Registry.Items;
 
     /// <summary>Add a tab (a second tab with the same id replaces the first).</summary>
     public static void Register(PieceMenuTab tab)
     {
-        Tabs.RemoveAll(t => t.Id == tab.Id);
-        Tabs.Add(tab);
+        Registry.RemoveWhere(f => (string?)f[0] == tab.Id);
+        Registry.Add(tab);
     }
 
     /// <summary>The tabs that apply to <paramref name="piece"/>, in the order they were registered.</summary>

@@ -18,6 +18,9 @@ namespace DrakeModsLibs.Patches
     [HarmonyPatch]
     internal static class ItemDataDecoratedNameLikePatch
     {
+        // Libs is compiled into each mod: only the copy that owns the Libs patches applies this (see HarmonyPatchHub).
+        static bool Prepare() => DrakeModsLibs.HarmonyPatchHub.Applying;
+
         private static bool _loggedMissing;
 
         static MethodBase? TargetMethod()

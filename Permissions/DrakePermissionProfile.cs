@@ -148,6 +148,10 @@ public sealed class DrakePermissionProfile
         return source != null ? source.OwnExcluded(item) : OwnExcluded(item);
     }
 
+    // Used by the shared profile registry so another Drake mod's copy of Libs can link to this profile.
+    internal bool OwnElevatedForLink(Player? player) => OwnElevated(player);
+    internal bool OwnExcludedForLink(ItemDrop.ItemData item) => OwnExcluded(item);
+
     bool OwnElevated(Player? player)
     {
         if (_elevatedOverride != null)
@@ -246,14 +250,30 @@ public sealed class DrakePermissionProfile
 /// <summary>Registry of permission profiles by id, so mods can link to each other without hard references.</summary>
 public static class DrakePermissionProfiles
 {
-    static readonly Dictionary<string, DrakePermissionProfile> Profiles =
-        new Dictionary<string, DrakePermissionProfile>(StringComparer.OrdinalIgnoreCase);
+    // Shared by every Drake mod (Runtime/LibsShared), so ReskinIt can link to RenameIt's settings across copies.
+    // Shape: { string id, string displayName, Func<Player?, bool> ownElevated, Func<ItemData, bool> ownExcluded }
+    static readonly Runtime.SharedRegistry<DrakePermissionProfile> Registry = new(
+        "permissionProfiles",
+        p => new object?[]
+        {
+            p.Id, p.DisplayName,
+            (Func<Player?, bool>)p.OwnElevatedForLink,
+            (Func<ItemDrop.ItemData, bool>)p.OwnExcludedForLink,
+        },
+        f => new DrakePermissionProfile((string)f[0]!, (string)f[1]!,
+            (Func<Player?, bool>)f[2]!, (Func<ItemDrop.ItemData, bool>)f[3]!));
+
+    static void Put(DrakePermissionProfile profile)
+    {
+        Registry.RemoveWhere(f => string.Equals((string?)f[0], profile.Id, StringComparison.OrdinalIgnoreCase));
+        Registry.Add(profile);
+    }
 
     /// <summary>Create (or replace) a config-bound profile; call <see cref="DrakePermissionProfile.Bind"/> next.</summary>
     public static DrakePermissionProfile Create(string displayName)
     {
         var profile = new DrakePermissionProfile(displayName.ToLowerInvariant(), displayName);
-        Profiles[profile.Id] = profile;
+        Put(profile);
         return profile;
     }
 
@@ -265,10 +285,17 @@ public static class DrakePermissionProfiles
         Func<Player?, bool> isElevated, Func<ItemDrop.ItemData, bool> isExcluded)
     {
         var profile = new DrakePermissionProfile(displayName.ToLowerInvariant(), displayName, isElevated, isExcluded);
-        Profiles[profile.Id] = profile;
+        Put(profile);
         return profile;
     }
 
-    public static DrakePermissionProfile? Get(string idOrDisplayName) =>
-        Profiles.TryGetValue(idOrDisplayName, out var p) ? p : null;
+    public static DrakePermissionProfile? Get(string idOrDisplayName)
+    {
+        foreach (var p in Registry.Items)
+        {
+            if (string.Equals(p.Id, idOrDisplayName, StringComparison.OrdinalIgnoreCase))
+                return p;
+        }
+        return null;
+    }
 }

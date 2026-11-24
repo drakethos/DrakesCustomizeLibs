@@ -31,6 +31,29 @@ This release targets **Valheim 1.0** API changes (notably item-stand visual upda
 - **LockSmith** (shared Lock|Rename tabs, wood UI, config sync)
 - **DrakesRenameit** (and any future DrakeMods that share display / config sync)
 
+## Compiled into each mod (no separate install)
+
+From this version on, Drake mods carry DrakeModsLibs **inside their own DLL**; players don't install DrakeModsLibs.
+Every mod has its own copy, and the copies cooperate at run time:
+
+- **One shared store.** Registries (display layers, edit rules, piece claims, inventory and piece tabs, key bindings,
+  events, permission profiles) live in one store all copies share (`Runtime/LibsShared`), so mods see each other's
+  registrations exactly as before.
+- **One patch owner.** The copy with the newest Libs version installs the Libs Harmony patches; the others don't. An
+  old standalone DrakeModsLibs 1.0.x still in a profile has its patches removed (log says it can be uninstalled).
+- **Settings unchanged.** `com.drakemods.libs.cfg` still exists and shows in configuration managers (a tiny settings
+  plugin, `CustomizeLibsPlugin`, that BepInEx loads once).
+
+For mod authors:
+
+- `DrakeModsLibs.DrakeLibs.Attach(this)` — call first in your plugin's `Awake`. Used by RenameIt, ReskinIt, ItemShop,
+  LockSmith and ServerTeams.
+- Build: set `<EmbedDrakeModsLibs>true</EmbedDrakeModsLibs>` and import `Embed/DrakeModsLibs.Embed.targets` after the
+  DrakeMod build targets (it merges Libs into your DLL with ILRepack after compiling). Keep
+  `[BepInDependency(CustomizeLibsPlugin.GUID, SoftDependency)]`.
+- New shared state goes into the shared store with BCL/Unity/Valheim types only, and its shape is additive: see
+  [docs/embedded-libs-design.md](docs/embedded-libs-design.md).
+
 ## Forge helpers (DrakeModsLibs.Forge)
 
 `ForgeTextures` (images embedded in your DLL, flatten-proof), `ForgeSprites` (flat cut-out images) and `ForgeLook`
@@ -199,8 +222,8 @@ UI Toolkit controls in one theme (dark wood, brass accent, Valheim's own fonts),
 ## Install
 
 1. Install **BepInEx** and **Jotunn** (see Thunderstore dependencies).
-2. Install **DrakeModsLibs**.
-3. Install feature mods that depend on it (e.g. **DrakesRenameit**).
+2. Install the Drake mods you want. DrakeModsLibs comes inside each of them; a separate DrakeModsLibs install is no
+   longer needed (an old one left in a profile is switched off automatically and can be removed).
 
 Team: **DrakeMods** · Contact: Drakethos (Discord / email in the RenameIt page).
 

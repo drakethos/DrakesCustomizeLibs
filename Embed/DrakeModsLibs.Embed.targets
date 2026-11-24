@@ -1,0 +1,79 @@
+<Project>
+  <!--
+    Compiles DrakeModsLibs into the mod's own DLL, so players never install a separate DrakeModsLibs mod.
+
+    How a mod uses it:
+      1. mod.package.props:  <EmbedDrakeModsLibs>true</EmbedDrakeModsLibs>  (and no DrakeMods-DrakeModsLibs ThunderstoreDependency)
+      2. Directory.Build.targets: import this file after DrakeMod.Build.targets.
+      3. Plugin Awake, first line:  DrakeModsLibs.DrakeLibs.Attach(this);
+
+    The mod still compiles against DrakeModsLibs.dll as before (same API). Right after the compiler runs, ILRepack merges
+    that DLL into the mod's DLL and makes the Libs types internal. Every Drake mod then carries its own copy; the copies
+    share one store at run time (DrakeModsLibs Runtime/LibsShared) and the newest copy owns the Libs patches.
+    CustomizeLibsPlugin stays public: it's the tiny settings plugin (com.drakemods.libs.cfg) BepInEx loads once.
+  -->
+  <PropertyGroup>
+    <_DrakeLibsILRepackTask>$(MSBuildThisFileDirectory)..\packages\ILRepack.Lib.MSBuild.Task.2.0.43\build\ILRepack.Lib.MSBuild.Task.dll</_DrakeLibsILRepackTask>
+    <_DrakeLibsEmbeddedMarker>$(IntermediateOutputPath)DrakeModsLibs.embedded</_DrakeLibsEmbeddedMarker>
+  </PropertyGroup>
+
+  <UsingTask TaskName="ILRepack" AssemblyFile="$(_DrakeLibsILRepackTask)" Condition="Exists('$(_DrakeLibsILRepackTask)')" />
+
+  <ItemGroup>
+    <_DrakeLibsKeepPublic Include="^DrakeModsLibs\.CustomizeLibsPlugin$" />
+  </ItemGroup>
+
+  <Target Name="_DrakeLibsFindReference" DependsOnTargets="ResolveAssemblyReferences" Condition="'$(EmbedDrakeModsLibs)' == 'true'">
+    <ItemGroup>
+      <_DrakeLibsDll Include="@(ReferencePath)" Condition="'%(Filename)' == 'DrakeModsLibs'" />
+      <_DrakeLibsSearchDir Include="@(ReferencePath->'%(RootDir)%(Directory)')" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_DrakeLibsSearchDir)">
+      <Output TaskParameter="Filtered" ItemName="_DrakeLibsSearchDirs" />
+    </RemoveDuplicates>
+    <Error Condition="'@(_DrakeLibsDll)' == ''" Text="EmbedDrakeModsLibs: this project has no DrakeModsLibs reference to embed." />
+    <Error Condition="!Exists('$(_DrakeLibsILRepackTask)')" Text="EmbedDrakeModsLibs: ILRepack task not found at $(_DrakeLibsILRepackTask) (restore DrakeModsLibs' packages)." />
+  </Target>
+
+  <Target Name="EmbedDrakeModsLibs"
+          AfterTargets="CoreCompile"
+          DependsOnTargets="_DrakeLibsFindReference"
+          Condition="'$(EmbedDrakeModsLibs)' == 'true'"
+          Inputs="@(IntermediateAssembly);@(_DrakeLibsDll)"
+          Outputs="$(_DrakeLibsEmbeddedMarker)">
+    <PropertyGroup>
+      <_DrakeLibsStage>$(IntermediateOutputPath)embed-libs\</_DrakeLibsStage>
+    </PropertyGroup>
+    <MakeDir Directories="$(_DrakeLibsStage)" />
+    <ILRepack Parallel="true"
+              DebugInfo="true"
+              Internalize="true"
+              InternalizeExclude="@(_DrakeLibsKeepPublic)"
+              InputAssemblies="@(IntermediateAssembly);@(_DrakeLibsDll)"
+              OutputFile="$(_DrakeLibsStage)$(TargetFileName)"
+              TargetKind="SameAsPrimaryAssembly"
+              LibraryPath="@(_DrakeLibsSearchDirs)" />
+    <Copy SourceFiles="$(_DrakeLibsStage)$(TargetFileName)" DestinationFiles="@(IntermediateAssembly)" />
+    <Copy SourceFiles="$(_DrakeLibsStage)$(TargetName).pdb" DestinationFiles="@(_DebugSymbolsIntermediatePath)"
+          Condition="Exists('$(_DrakeLibsStage)$(TargetName).pdb') and '@(_DebugSymbolsIntermediatePath)' != ''" />
+    <RemoveDir Directories="$(_DrakeLibsStage)" />
+    <Touch Files="$(_DrakeLibsEmbeddedMarker)" AlwaysCreate="true" />
+    <Message Importance="high" Text="Embedded @(_DrakeLibsDll->'%(Filename)') into $(TargetFileName)" />
+  </Target>
+
+  <!--
+    The shared build refuses a mod DLL that contains ServerSync (only the old standalone Libs could carry it). With Libs
+    embedded, ServerSync comes along inside Libs (internal), which is expected. Still refuse a loose ServerSync.dll.
+  -->
+  <Target Name="VerifyNoEmbeddedServerSync"
+          AfterTargets="$(DeployAfterTargets)"
+          DependsOnTargets="StripLeakedServerSync"
+          Condition="'$(CI_SKIP_POST_BUILD)' == '' and Exists('$(TargetPath)')">
+    <Error Condition="Exists('$(TargetDir)ServerSync.dll')"
+           Text="ServerSync.dll was copied to $(TargetDir). It is embedded with DrakeModsLibs; do not ship it beside the mod." />
+    <Error Condition="Exists('$(R2ModDeployPath)\ServerSync.dll')"
+           Text="ServerSync.dll was deployed to $(R2ModDeployPath). It is embedded with DrakeModsLibs; do not ship it beside the mod." />
+    <Error Condition="Exists('$(GaleModDeployPath)\ServerSync.dll')"
+           Text="ServerSync.dll was deployed to $(GaleModDeployPath). It is embedded with DrakeModsLibs; do not ship it beside the mod." />
+  </Target>
+</Project>

@@ -29,10 +29,29 @@ public static class DrakeItemCategory
             ["fish"] = i => i.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Fish,
         };
 
+    // Aliases registered by mods, shared by every Drake mod (Runtime/LibsShared). Checked before the built-in ones above.
+    static Dictionary<string, Func<ItemDrop.ItemData, bool>> Registered =>
+        Runtime.LibsShared.GetOrAdd("category.aliases",
+            () => new Dictionary<string, Func<ItemDrop.ItemData, bool>>(StringComparer.OrdinalIgnoreCase));
+
     public static void RegisterAlias(string token, Func<ItemDrop.ItemData, bool> matches)
     {
-        if (!string.IsNullOrWhiteSpace(token) && matches != null)
-            Aliases[token.Trim()] = matches;
+        if (string.IsNullOrWhiteSpace(token) || matches == null)
+            return;
+        var d = Registered;
+        lock (d)
+            d[token.Trim()] = matches;
+    }
+
+    static bool TryGetAlias(string token, out Func<ItemDrop.ItemData, bool> alias)
+    {
+        var d = Registered;
+        lock (d)
+        {
+            if (d.TryGetValue(token, out alias!))
+                return true;
+        }
+        return Aliases.TryGetValue(token, out alias!);
     }
 
     public static bool Matches(ItemDrop.ItemData? item, string? token)
@@ -41,7 +60,7 @@ public static class DrakeItemCategory
             return false;
         token = token!.Trim();
 
-        if (Aliases.TryGetValue(token, out var alias))
+        if (TryGetAlias(token, out var alias))
         {
             try
             {

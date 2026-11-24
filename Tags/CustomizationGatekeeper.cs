@@ -11,29 +11,74 @@ public static class CustomizationGatekeeper
 {
     sealed class DeferredAuthorityRegistration
     {
+        public string AuthorityId = "";
         public CustomizeOperation Operations;
         public DeferredEditHandler Handler = null!;
     }
 
-    static readonly Dictionary<CustomizeOperation, List<CustomizeEditValidator>> Validators = new();
-    static readonly List<TagBlockRule> TagBlockRules = new();
-    static readonly List<ItemExclusionRule> ItemExclusions = new();
-    static readonly Dictionary<string, DeferredAuthorityRegistration> DeferredAuthorities =
-        new(StringComparer.OrdinalIgnoreCase);
-    static bool _defaultTagRulesRegistered;
+    sealed class ValidatorRegistration
+    {
+        public CustomizeOperation Operation;
+        public CustomizeEditValidator Validator = null!;
+    }
+
+    // All four lists are shared by every Drake mod (Runtime/LibsShared); Libs enums travel as int.
+    static readonly Runtime.SharedRegistry<ValidatorRegistration> ValidatorRegistry = new(
+        "gatekeeper.validators",
+        v => new object?[] { (int)v.Operation, (Func<ItemDrop.ItemData?, Player?, bool>)((i, p) => v.Validator(i, p)) },
+        f =>
+        {
+            var fn = (Func<ItemDrop.ItemData?, Player?, bool>)f[1]!;
+            return new ValidatorRegistration { Operation = (CustomizeOperation)(int)f[0]!, Validator = (i, p) => fn(i, p) };
+        });
+
+    static readonly Runtime.SharedRegistry<TagBlockRule> TagRuleRegistry = new(
+        "gatekeeper.tagBlockRules",
+        r => new object?[] { r.TagKey, (int)r.BlockedOperations, r.SuppressRenameInventoryUi, r.HardLock },
+        f => new TagBlockRule((string)f[0]!, (CustomizeOperation)(int)f[1]!, (bool)f[2]!, (bool)f[3]!));
+
+    static readonly Runtime.SharedRegistry<ItemExclusionRule> ExclusionRegistry = new(
+        "gatekeeper.itemExclusions",
+        r => new object?[] { r.Match, (int)r.BlockedOperations, r.SuppressRenameInventoryUi, r.HardLock, r.DeferredAuthorityId },
+        f => new ItemExclusionRule((string)f[0]!, (CustomizeOperation)(int)f[1]!, (bool)f[2]!, (bool)f[3]!, (string?)f[4]));
+
+    static readonly Runtime.SharedRegistry<DeferredAuthorityRegistration> AuthorityRegistry = new(
+        "gatekeeper.deferredAuthorities",
+        a => new object?[]
+        {
+            a.AuthorityId, (int)a.Operations,
+            (Func<ItemDrop.ItemData?, Player?, int, bool>)((i, p, op) => a.Handler(i, p, (CustomizeOperation)op)),
+        },
+        f =>
+        {
+            var fn = (Func<ItemDrop.ItemData?, Player?, int, bool>)f[2]!;
+            return new DeferredAuthorityRegistration
+            {
+                AuthorityId = (string)f[0]!,
+                Operations = (CustomizeOperation)(int)f[1]!,
+                Handler = (i, p, op) => fn(i, p, (int)op),
+            };
+        });
+
+    static TagBlockRule[] TagBlockRules => TagRuleRegistry.Items;
+    static ItemExclusionRule[] ItemExclusions => ExclusionRegistry.Items;
 
     /// <summary>
     /// When this returns true for a player, soft tag/exclusion blocks are skipped —
     /// including soft <see cref="IsRenameInventorySuppressed"/> (inventory tab/tooltip handoff).
     /// RenameIt registers admin/VIP override here. Does <b>not</b> affect hard locks or deferred authority.
+    /// Shared by every Drake mod.
     /// </summary>
-    public static Func<Player?, bool>? TagBypass { get; set; }
+    public static Func<Player?, bool>? TagBypass
+    {
+        get => Runtime.LibsShared.Get("gatekeeper.tagBypass") as Func<Player?, bool>;
+        set => Runtime.LibsShared.Set("gatekeeper.tagBypass", value);
+    }
 
     static void EnsureDefaultTagRules()
     {
-        if (_defaultTagRulesRegistered)
+        if (!Runtime.LibsShared.Once("gatekeeper.defaultTagRules"))
             return;
-        _defaultTagRulesRegistered = true;
         RegisterTagBlockRule(DrakeCustomDataKeys.NoRename, CustomizeOperation.RenameName, suppressRenameInventoryUi: true);
         RegisterTagBlockRule(DrakeCustomDataKeys.NoDescription, CustomizeOperation.RenameDescription);
         RegisterTagBlockRule(DrakeCustomDataKeys.NoCraftedByEdit, CustomizeOperation.EditCraftedBy);
@@ -86,24 +131,21 @@ public static class CustomizationGatekeeper
     {
         if (string.IsNullOrEmpty(tagKey))
             return;
-        TagBlockRules.Add(new TagBlockRule(tagKey, blockedOperations, suppressRenameInventoryUi, hardLock));
+        TagRuleRegistry.Add(new TagBlockRule(tagKey, blockedOperations, suppressRenameInventoryUi, hardLock));
     }
 
     public static void RegisterItemExclusion(ItemExclusionRule rule)
     {
         if (string.IsNullOrWhiteSpace(rule.Match) || rule.BlockedOperations == CustomizeOperation.None)
             return;
-        ItemExclusions.Add(rule);
+        ExclusionRegistry.Add(rule);
     }
 
     public static void RegisterValidator(CustomizeOperation operation, CustomizeEditValidator validator)
     {
-        if (!Validators.TryGetValue(operation, out var list))
-        {
-            list = new List<CustomizeEditValidator>();
-            Validators[operation] = list;
-        }
-        list.Add(validator);
+        if (validator == null)
+            return;
+        ValidatorRegistry.Add(new ValidatorRegistration { Operation = operation, Validator = validator });
     }
 
     public static void RegisterDeferredEditAuthority(
@@ -113,11 +155,28 @@ public static class CustomizationGatekeeper
     {
         if (string.IsNullOrEmpty(authorityId) || handler == null || operations == CustomizeOperation.None)
             return;
-        DeferredAuthorities[authorityId] = new DeferredAuthorityRegistration
+        // Last registration for an id wins, as before.
+        AuthorityRegistry.RemoveWhere(f => string.Equals((string?)f[0], authorityId, StringComparison.OrdinalIgnoreCase));
+        AuthorityRegistry.Add(new DeferredAuthorityRegistration
         {
+            AuthorityId = authorityId,
             Operations = operations,
             Handler = handler,
-        };
+        });
+    }
+
+    static bool TryGetAuthority(string authorityId, out DeferredAuthorityRegistration reg)
+    {
+        foreach (var a in AuthorityRegistry.Items)
+        {
+            if (string.Equals(a.AuthorityId, authorityId, StringComparison.OrdinalIgnoreCase))
+            {
+                reg = a;
+                return true;
+            }
+        }
+        reg = null!;
+        return false;
     }
 
     public static bool IsBlockedByTag(CustomizeOperation operation, ItemDrop.ItemData? item)
@@ -195,7 +254,7 @@ public static class CustomizationGatekeeper
             TryGetDeferredExclusionAuthority(operation, item, out authorityId);
 
         if (authorityId == null ||
-            !DeferredAuthorities.TryGetValue(authorityId, out var reg) ||
+            !TryGetAuthority(authorityId, out var reg) ||
             (reg.Operations & operation) == 0)
         {
             allowed = false;
@@ -363,11 +422,11 @@ public static class CustomizationGatekeeper
 
     static bool RunValidators(CustomizeOperation operation, ItemDrop.ItemData? item, Player? player)
     {
-        if (!Validators.TryGetValue(operation, out var list) || list.Count == 0)
-            return true;
-        foreach (var v in list)
+        foreach (var v in ValidatorRegistry.Items)
         {
-            if (!v(item, player))
+            if (v.Operation != operation)
+                continue;
+            if (!v.Validator(item, player))
                 return false;
         }
         return true;

@@ -13,6 +13,9 @@ namespace DrakeModsLibs.Patches;
 [HarmonyPatch]
 internal static class ItemWorldLookPatches
 {
+    // Libs is compiled into each mod: only the copy that owns the Libs patches applies this (see HarmonyPatchHub).
+    static bool Prepare() => DrakeModsLibs.HarmonyPatchHub.Applying;
+
     // ---- dropped items ----
 
     [HarmonyPatch(typeof(ItemDrop), nameof(ItemDrop.Load))]

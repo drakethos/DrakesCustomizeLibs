@@ -28,8 +28,17 @@ public static class MenuBindingRegistry
 {
     public const string InventoryContextScope = "inventory.context";
 
-    static readonly List<MenuBindingRegistration> Registrations = new();
-    static readonly HashSet<string> LoggedConflicts = new();
+    // Shared by every Drake mod (Runtime/LibsShared). Shape: { string id, string scope, int priority, Func<string?> binding, string modLabel }
+    static readonly Runtime.SharedRegistry<MenuBindingRegistration> Registry = new(
+        "menuBindings",
+        r => new object?[] { r.Id, r.Scope, r.Priority, r.GetBindingString, r.ModLabel },
+        f => new MenuBindingRegistration((string)f[0]!, (string)f[1]!, (int)f[2]!, (Func<string?>)f[3]!, (string)f[4]!));
+
+    static MenuBindingRegistration[] Registrations => Registry.Items;
+
+    static HashSet<string> LoggedConflicts =>
+        Runtime.LibsShared.GetOrAdd("menuBindings.loggedConflicts", () => new HashSet<string>(StringComparer.Ordinal));
+
     static ManualLogSource? Log;
 
     internal static void SetLogger(ManualLogSource log) => Log = log;
@@ -37,11 +46,12 @@ public static class MenuBindingRegistry
     public static void Register(string id, string scope, int priority, Func<string?> getBindingString, string modLabel)
     {
         var reg = new MenuBindingRegistration(id, scope, priority, getBindingString, modLabel);
-        Registrations.Add(reg);
+        Registry.Add(reg);
         WarnOnBindingConflict(reg);
     }
 
-    static readonly Dictionary<string, HashSet<string>> LinkedTabs = new(StringComparer.Ordinal);
+    static Dictionary<string, HashSet<string>> LinkedTabs =>
+        Runtime.LibsShared.GetOrAdd("menuBindings.linkedTabs", () => new Dictionary<string, HashSet<string>>(StringComparer.Ordinal));
 
     /// <summary>
     /// Tie a mod's own menu binding to its tab(s). When the shared Libs modifier opens the tab host, a linked tab is left out

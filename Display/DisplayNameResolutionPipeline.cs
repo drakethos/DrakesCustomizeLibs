@@ -8,15 +8,15 @@ internal static class DisplayNameResolutionPipeline
 {
     internal static void EnsureDefaultLayers()
     {
-        if (CustomizeLibsRuntime.DefaultDisplayLayersRegistered)
+        // Once across every Drake mod's copy of Libs: the built-in layer is shared like any other.
+        if (!LibsShared.Once("display.defaultLayers"))
             return;
-        CustomizeLibsRuntime.DefaultDisplayLayersRegistered = true;
         RegisterLayer(new BuiltInRenameItNameLayer());
     }
 
     public static void RegisterLayer(IItemDisplayNameLayer layer)
     {
-        if (layer == null || CustomizeLibsRuntime.DisplayNameLayers.Contains(layer))
+        if (layer == null || CustomizeLibsRuntime.Contains(CustomizeLibsRuntime.DisplayNameLayers, layer))
             return;
         CustomizeLibsRuntime.DisplayNameLayers.Add(layer);
     }
@@ -28,7 +28,7 @@ internal static class DisplayNameResolutionPipeline
             return "";
 
         string displayName = item.m_shared.m_name;
-        foreach (var layer in CustomizeLibsRuntime.DisplayNameLayers.OrderBy(l => l.Priority))
+        foreach (var layer in CustomizeLibsRuntime.SortedLayers)
             layer.TryApply(item, ref displayName);
 
         string prefix = DisplayNameModifierHub.GetPrefixRaw(item);

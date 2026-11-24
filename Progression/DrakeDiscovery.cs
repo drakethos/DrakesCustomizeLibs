@@ -89,6 +89,9 @@ public static class DrakeDiscovery
     [HarmonyPatch(typeof(InventoryGui), nameof(InventoryGui.DoCrafting))]
     static class CraftTrackingPatch
     {
+        // Libs is compiled into each mod: only the copy that owns the Libs patches applies this (see HarmonyPatchHub).
+        static bool Prepare() => DrakeModsLibs.HarmonyPatchHub.Applying;
+
         static void Postfix(Player player)
         {
             try

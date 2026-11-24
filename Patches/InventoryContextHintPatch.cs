@@ -11,6 +11,9 @@ namespace DrakeModsLibs.Patches;
 [HarmonyPatch]
 public static class InventoryContextHintPatch
 {
+    // Libs is compiled into each mod: only the copy that owns the Libs patches applies this (see HarmonyPatchHub).
+    static bool Prepare() => DrakeModsLibs.HarmonyPatchHub.Applying;
+
     const string HintMarker = "Right Click to ";
 
     [HarmonyPatch(typeof(InventoryGrid), nameof(InventoryGrid.CreateItemTooltip))]

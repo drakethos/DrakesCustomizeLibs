@@ -19,10 +19,14 @@ public sealed class UkWindow
     /// <summary>Confirm / prompt dialogs: drawn over any window, so asking "are you sure?" from a window works.</summary>
     public const int DialogLayer = 30;
 
-    static readonly List<UkWindow> OpenWindows = new();
-    static int _inputBlocks;
-    static bool _weHoldInput;
-    static int _orderCounter;
+    // Open windows, their order and the input block are shared by every Drake mod (Runtime/LibsShared), so AnyOpen,
+    // Esc (topmost window only) and input blocking work across mods.
+    // "ukwindow.open":  List<object[]> of { object window, Func<int> layer, Func<int> openOrder, Func<bool> blocksInput, Action handleEscape }
+    // "ukwindow.order": int[1] counter
+    // "ukwindow.input": object[] { int blockingWindows, Action? release (set by the copy that blocked input) }
+    static List<object[]> OpenWindows => Runtime.LibsShared.GetOrAdd("ukwindow.open", () => new List<object[]>());
+    static int[] OrderCell => Runtime.LibsShared.GetOrAdd("ukwindow.order", () => new int[1]);
+    static object?[] InputState => Runtime.LibsShared.GetOrAdd("ukwindow.input", () => new object?[] { 0, null });
     static GameObject? _runner;
 
     readonly UkScreen _screen;
@@ -63,7 +67,15 @@ public sealed class UkWindow
     public bool BlocksInput { get; set; } = true;
 
     /// <summary>Any <see cref="UkWindow"/> is open (a cue for other code to leave Esc or clicks alone).</summary>
-    public static bool AnyOpen => OpenWindows.Count > 0;
+    public static bool AnyOpen
+    {
+        get
+        {
+            var list = OpenWindows;
+            lock (list)
+                return list.Count > 0;
+        }
+    }
 
     /// <param name="name">Unity object name (shows in debuggers and logs).</param>
     /// <param name="width">Window width in 1080p layout pixels.</param>
@@ -230,18 +242,30 @@ public sealed class UkWindow
         }
 
         IsOpen = true;
-        _openOrder = ++_orderCounter;
-        OpenWindows.Add(this);
-        // Block game input once for however many blocking windows are open; only release what we took.
+        _openOrder = System.Threading.Interlocked.Increment(ref OrderCell[0]);
+        var list = OpenWindows;
+        lock (list)
+        {
+            list.Add(new object[]
+            {
+                this, (Func<int>)(() => _layer), (Func<int>)(() => _openOrder), (Func<bool>)(() => BlocksInput),
+                (Action)HandleEscape,
+            });
+        }
+        // Block game input once for however many blocking windows are open (in any Drake mod); only release what we took.
         if (BlocksInput)
         {
-            if (_inputBlocks == 0 && !DrakeGuiInput.IsBlocked)
+            var st = InputState;
+            lock (st)
             {
-                DrakeGuiInput.EnsureBlocked();
-                _weHoldInput = true;
+                var count = (int)st[0]!;
+                if (count == 0 && !DrakeGuiInput.IsBlocked)
+                {
+                    DrakeGuiInput.EnsureBlocked();
+                    st[1] = (Action)DrakeGuiInput.EnsureUnblocked;
+                }
+                st[0] = count + 1;
             }
-
-            _inputBlocks++;
         }
 
         EnsureRunner();
@@ -267,15 +291,24 @@ public sealed class UkWindow
         _scrim.Show(false);
         Tips.Hide();
         Toast.Hide();
-        OpenWindows.Remove(this);
+        var list = OpenWindows;
+        lock (list)
+            list.RemoveAll(w => ReferenceEquals(w[0], this));
         if (wasBlocking)
         {
-            _inputBlocks = Math.Max(0, _inputBlocks - 1);
-            if (_inputBlocks == 0 && _weHoldInput)
+            Action? release = null;
+            var st = InputState;
+            lock (st)
             {
-                DrakeGuiInput.EnsureUnblocked();
-                _weHoldInput = false;
+                var count = Math.Max(0, (int)st[0]! - 1);
+                st[0] = count;
+                if (count == 0 && st[1] is Action r)
+                {
+                    release = r;
+                    st[1] = null;
+                }
             }
+            release?.Invoke();
         }
 
         if (notify)
@@ -343,6 +376,9 @@ public sealed class UkWindow
     {
         if (_runner != null)
             return;
+        // One runner for every Drake mod's windows (the list is shared), so Esc closes one window, not one per mod.
+        if (!Runtime.LibsShared.Once("ukwindow.runner"))
+            return;
         _runner = new GameObject("drake_window_runner");
         UnityEngine.Object.DontDestroyOnLoad(_runner);
         _runner.AddComponent<WindowRunner>();
@@ -371,16 +407,27 @@ public sealed class UkWindow
         {
             if (!UnityEngine.Input.GetKeyDown(KeyCode.Escape))
                 return;
-            UkWindow? top = null;
-            foreach (var window in OpenWindows)
+            object[]? top = null;
+            object[][] windows;
+            var list = OpenWindows;
+            lock (list)
+                windows = list.ToArray();
+            foreach (var w in windows)
             {
-                if (!window.BlocksInput)
+                if (!((Func<bool>)w[3])())
                     continue;
-                if (top == null || window._layer > top._layer || (window._layer == top._layer && window._openOrder > top._openOrder))
-                    top = window;
+                if (top == null)
+                {
+                    top = w;
+                    continue;
+                }
+                int layer = ((Func<int>)w[1])(), topLayer = ((Func<int>)top[1])();
+                if (layer > topLayer || (layer == topLayer && ((Func<int>)w[2])() > ((Func<int>)top[2])()))
+                    top = w;
             }
 
-            top?.HandleEscape();
+            if (top != null)
+                ((Action)top[4])();
         }
     }
 }

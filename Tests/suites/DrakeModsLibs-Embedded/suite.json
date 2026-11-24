@@ -1,0 +1,11 @@
+{
+  "name": "DrakeModsLibs-Embedded",
+  "description": "DrakeModsLibs compiled into each Drake mod (no separate Libs mod): every mod attaches its copy, exactly one copy owns the Libs patches, no method is patched twice, the old standalone Libs is not patching, the Libs settings plugin owns the shared config, and every mod's tabs, claims and key bindings land in one shared store.",
+  "requireMods": [
+    { "guid": "com.drakemods.renameit", "minVersion": "0.1.0" },
+    { "guid": "com.drakemods.reskinit", "minVersion": "0.1.0" },
+    { "guid": "com.drakemods.itemshop", "minVersion": "0.1.0" },
+    { "guid": "com.drakemods.locksmith", "minVersion": "0.1.0" },
+    { "guid": "com.drakemods.serverteams", "minVersion": "0.1.0" }
+  ]
+}

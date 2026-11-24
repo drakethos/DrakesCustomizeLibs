@@ -11,6 +11,9 @@ namespace DrakeModsLibs.Patches;
 [HarmonyPatch(typeof(ItemDrop.ItemData), nameof(ItemDrop.ItemData.GetIcon))]
 internal static class ItemIconPatches
 {
+    // Libs is compiled into each mod: only the copy that owns the Libs patches applies this (see HarmonyPatchHub).
+    static bool Prepare() => DrakeModsLibs.HarmonyPatchHub.Applying;
+
     static void Postfix(ItemDrop.ItemData __instance, ref Sprite __result)
     {
         var sprite = ItemIconService.ResolveOverride(__instance);
