@@ -1,12 +1,12 @@
 {
-  "name": "E-01 one Libs patch owner, no double patches, one shared store across RenameIt, ReskinIt, ItemShop, LockSmith and ServerTeams",
+  "name": "E-01 one Libs patch owner, no double patches, one shared store across RenameIt, ReskinIt, ItemShop and LockSmith (ServerTeams carries no Libs)",
   "timeout": 120,
   "steps": [
     { "do": "hook", "name": "libs.attached" },
     { "do": "hook", "name": "libs.attachLog" },
     { "do": "hook", "name": "libs.owner" },
 
-    { "do": "check", "check": "hook", "name": "libs.copies", "min": 5, "label": "all five mods attached their copy of Libs" },
+    { "do": "check", "check": "hook", "name": "libs.copies", "min": 4, "label": "the four Libs mods attached their copy" },
     { "do": "check", "check": "hook", "name": "libs.ownerCount", "expect": "1", "label": "exactly one copy owns the Libs patches" },
     { "do": "check", "check": "hook", "name": "libs.patchedMethods", "min": 10, "label": "the Libs patches are installed" },
     { "do": "check", "check": "hook", "name": "libs.maxOwnersPerMethod", "expect": "1", "label": "no method is patched by two copies of Libs" },
@@ -18,7 +18,7 @@
     { "do": "check", "check": "hook", "name": "libs.pieceTabs", "contains": "renameit.piece", "label": "RenameIt's piece Name tab is in the shared piece-tab list" },
     { "do": "check", "check": "hook", "name": "libs.pieceTabs", "contains": "drakes.shop", "label": "ItemShop's Shop tab is in the shared piece-tab list" },
     { "do": "check", "check": "hook", "name": "libs.claims", "contains": "LockSmith", "label": "LockSmith's piece claim is shared" },
-    { "do": "check", "check": "hook", "name": "libs.claims", "contains": "DrakesServerTeams", "label": "ServerTeams' Team Ward claim is shared" },
+    { "do": "check", "check": "hook", "name": "libs.claims", "contains": "DrakesServerTeams", "label": "ServerTeams' Team Ward claim is in the shared list (written without Libs)" },
     { "do": "check", "check": "hook", "name": "libs.menuBindings", "contains": "drake.inventory.context", "label": "the shared inventory menu binding is registered once" },
     { "do": "check", "check": "hook", "name": "libs.menuBindings", "notContains": "drake.inventory.context,drake.inventory.context", "label": "the shared inventory menu binding is not registered twice" },
     { "do": "check", "check": "hook", "name": "libs.menuBindings", "contains": "renameit.inventory", "label": "RenameIt's own menu binding is shared" },
