@@ -34,12 +34,18 @@ internal sealed class UkActionMenuView
         _onClosed = onClosed;
 
         // Opened from the inventory tab host: show the item's icon and the tab row, like the other tab windows.
+#if DRAKELIBS_GRAFT
+        // Grafted UI module: no inventory tab host here.
+        _window.SetHeader(title, subtitle, null);
+        _window.HideTabs();
+#else
         var tabbed = DrakeTabHost.IsOpen && DrakeTabHost.CurrentItem != null && !string.IsNullOrEmpty(DrakeTabHost.ActiveTabId);
         _window.SetHeader(title, subtitle, tabbed ? DrakeTabHost.CurrentItem!.GetIcon() : null);
         if (tabbed)
             _window.ShowTabs(DrakeTabHost.ActiveTabId);
         else
             _window.HideTabs();
+#endif
 
         _window.Body.Clear();
         var list = new VisualElement().Column();

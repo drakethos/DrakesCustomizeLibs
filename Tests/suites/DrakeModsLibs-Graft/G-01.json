@@ -1,0 +1,93 @@
+{
+  "name": "G-01 a grafted UI window and the Libs package share the open-window list and Esc",
+  "timeout": 90,
+  "steps": [
+    {
+      "do": "hook",
+      "name": "libs.attachLog"
+    },
+    {
+      "do": "hook",
+      "name": "libs.featuresLog"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.owner",
+      "label": "the DrakeModsLibs package owns the Libs patches",
+      "contains": "com.drakemods.libs@"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.ownerCount",
+      "label": "exactly one copy owns the Libs patches",
+      "expect": "1"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.maxOwnersPerMethod",
+      "label": "no method is patched twice",
+      "max": 1
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.featuresApplied",
+      "label": "the package patched every group (mods that depend on it predate Use)",
+      "expect": "All"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.anyWindowOpen",
+      "label": "no Drake window is open at start",
+      "expect": "no"
+    },
+    {
+      "do": "hook",
+      "name": "teams.openPanel",
+      "args": {
+        "open": true
+      },
+      "expect": "True",
+      "label": "ServerTeams' admin window (grafted UI) opens"
+    },
+    {
+      "do": "wait",
+      "seconds": 0.5
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.anyWindowOpen",
+      "label": "the package sees ServerTeams' window in the shared open-window list",
+      "expect": "yes"
+    },
+    {
+      "do": "pressKey",
+      "key": "Escape"
+    },
+    {
+      "do": "wait",
+      "seconds": 0.6
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.anyWindowOpen",
+      "label": "one Esc closed it, through the single shared Esc handler",
+      "expect": "no"
+    },
+    {
+      "do": "hook",
+      "name": "teams.openPanel",
+      "args": {
+        "open": false
+      },
+      "expect": "False",
+      "label": "ServerTeams agrees its admin window is closed"
+    }
+  ]
+}

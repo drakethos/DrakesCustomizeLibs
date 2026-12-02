@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Builds a subset of DrakeModsLibs (the modules in $(DrakeLibsModules), e.g. "UI") as DrakeModsLibs.dll, for a mod that
+  grafts those modules in. Called by DrakeModsLibs.Graft.targets; the mod then merges the DLL into its own (internal types).
+  Same source files as the full Libs: one source of truth.
+-->
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="..\packages\JotunnLib.2.26.1\build\JotunnLib.props" Condition="Exists('..\packages\JotunnLib.2.26.1\build\JotunnLib.props')" />
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <OutputType>Library</OutputType>
+    <AssemblyName>DrakeModsLibs</AssemblyName>
+    <RootNamespace>DrakeModsLibs</RootNamespace>
+    <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <DebugType>portable</DebugType>
+    <DrakeLibsRoot>$(MSBuildThisFileDirectory)..\</DrakeLibsRoot>
+    <DrakeLibsModules Condition="'$(DrakeLibsModules)' == ''">UI</DrakeLibsModules>
+    <OutputPath Condition="'$(OutputPath)' == ''">bin\$(Configuration)\</OutputPath>
+    <BaseIntermediateOutputPath Condition="'$(GraftIntermediate)' != ''">$(GraftIntermediate)</BaseIntermediateOutputPath>
+    <DefineConstants>$(DefineConstants);DRAKELIBS_GRAFT</DefineConstants>
+  </PropertyGroup>
+  <!-- Core always; then each module asked for. A module's props add DrakeLibsSource items (paths relative to the Libs root). -->
+  <Import Project="Core.props" />
+  <Import Project="UI.props" Condition="$([System.String]::Copy(';$(DrakeLibsModules);').Contains(';UI;'))" />
+  <ItemGroup>
+    <Reference Include="0Harmony"><HintPath>$(BepInExPath)\core\0Harmony.dll</HintPath></Reference>
+    <Reference Include="BepInEx"><HintPath>$(BepInExPath)\core\BepInEx.dll</HintPath></Reference>
+    <Reference Include="assembly_guiframework"><HintPath>$(PublicizedAssembliesPath)\gui_framework_publicized.dll</HintPath></Reference>
+    <Reference Include="assembly_valheim"><HintPath>$(PublicizedAssembliesPath)\assembly_valheim_publicized.dll</HintPath></Reference>
+    <Reference Include="assembly_utils"><HintPath>$(PublicizedAssembliesPath)\assembly_utils_publicized.dll</HintPath></Reference>
+    <Reference Include="ServerSync"><HintPath>..\libs\ServerSync.dll</HintPath></Reference>
+    <Reference Include="Jotunn"><HintPath>..\packages\JotunnLib.2.26.1\lib\net462\Jotunn.dll</HintPath></Reference>
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(CorlibPath)\UnityEngine.CoreModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(CorlibPath)\UnityEngine.IMGUIModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.UI"><HintPath>$(CorlibPath)\UnityEngine.UI.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(CorlibPath)\UnityEngine.ImageConversionModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.ParticleSystemModule"><HintPath>$(CorlibPath)\UnityEngine.ParticleSystemModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.UIElementsModule"><HintPath>$(CorlibPath)\UnityEngine.UIElementsModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.TextCoreTextEngineModule"><HintPath>$(CorlibPath)\UnityEngine.TextCoreTextEngineModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.TextCoreFontEngineModule"><HintPath>$(CorlibPath)\UnityEngine.TextCoreFontEngineModule.dll</HintPath></Reference>
+    <Reference Include="Unity.TextMeshPro"><HintPath>$(CorlibPath)\Unity.TextMeshPro.dll</HintPath></Reference>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="@(DrakeLibsSource)" />
+    <Compile Include="ModuleInfo.cs" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

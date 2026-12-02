@@ -1,0 +1,13 @@
+{
+  "name": "DrakeModsLibs-Graft",
+  "description": "The DrakeModsLibs package (RenameIt depends on it) next to DrakesServerTeams, which grafts only the UI module into its own DLL. Needs both mods.",
+  "requireMods": [
+    {
+      "guid": "com.drakemods.serverteams"
+    },
+    {
+      "guid": "com.drakemods.renameit"
+    }
+  ],
+  "resetBetweenTests": false
+}

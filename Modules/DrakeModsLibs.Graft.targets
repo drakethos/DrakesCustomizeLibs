@@ -1,0 +1,32 @@
+<Project>
+  <!--
+    Graft DrakeModsLibs modules into a mod, from the same source as the DrakeModsLibs package (one source of truth).
+
+    How a mod uses it (instead of depending on the DrakeModsLibs package):
+      mod.package.props:        <DrakeLibsModules>UI</DrakeLibsModules>        (modules: UI; Core is always included)
+      Directory.Build.targets:  import this file (DrakeModsLibs\Modules\DrakeModsLibs.Graft.targets)
+    The mod compiles against the module build (DrakeModsLibs.dll with only those modules), then ILRepack merges it into the
+    mod's DLL with internal types (Embed\DrakeModsLibs.Embed.targets). Grafted copies and the package share one store at run
+    time, so windows, Esc and input blocking stay coordinated with every other Drake mod.
+  -->
+  <PropertyGroup Condition="'$(DrakeLibsModules)' != ''">
+    <EmbedDrakeModsLibs>true</EmbedDrakeModsLibs>
+    <_DrakeLibsGraftProject>$(MSBuildThisFileDirectory)DrakeModsLibs.Modules.csproj</_DrakeLibsGraftProject>
+    <_DrakeLibsGraftOut>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)drakelibs-graft\</_DrakeLibsGraftOut>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(DrakeLibsModules)' != ''">
+    <Reference Include="DrakeModsLibs">
+      <HintPath>$(_DrakeLibsGraftOut)DrakeModsLibs.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="BuildDrakeLibsGraft" BeforeTargets="ResolveAssemblyReferences" Condition="'$(DrakeLibsModules)' != ''">
+    <MSBuild Projects="$(_DrakeLibsGraftProject)"
+             Properties="DrakeLibsModules=$(DrakeLibsModules);Configuration=$(Configuration);OutputPath=$(_DrakeLibsGraftOut);GraftIntermediate=$(_DrakeLibsGraftOut)obj\;FrameworkPathOverride=$(FrameworkPathOverride);CustomAfterMicrosoftCommonTargets=$(CustomAfterMicrosoftCommonTargets)" />
+    <Message Importance="high" Text="Grafted DrakeModsLibs modules: Core;$(DrakeLibsModules)" />
+  </Target>
+
+  <Import Project="$(MSBuildThisFileDirectory)..\Embed\DrakeModsLibs.Embed.targets" Condition="'$(DrakeLibsModules)' != ''" />
+</Project>

@@ -12,7 +12,12 @@ public static class DrakeUiMode
     static bool _failed;
 
     /// <summary>True when shared dialogs should draw in the new look.</summary>
+#if DRAKELIBS_GRAFT
+    // Grafted UI module: no Libs settings file of its own, so always the new look (unless it failed to start).
+    public static bool Toolkit => !_failed;
+#else
     public static bool Toolkit => !_failed && DrakeModsLibs.Integration.DrakeIntegrationConfig.UseToolkitUi;
+#endif
 
     /// <summary>Called when the new look could not be created; the classic one is used from now on.</summary>
     public static void ReportFailure(Exception ex)

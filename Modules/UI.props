@@ -1,0 +1,9 @@
+<Project>
+  <!-- UI: the DrakeMods UI toolkit (UkWindow and controls), the message stack and GUI input blocking. Needs Core. -->
+  <ItemGroup>
+    <DrakeLibsSource Include="$(DrakeLibsRoot)UI\Toolkit\*.cs" />
+    <DrakeLibsSource Include="$(DrakeLibsRoot)UI\DrakeGuiInput.cs" />
+    <DrakeLibsSource Include="$(DrakeLibsRoot)UI\DrakeMessage.cs" />
+    <DrakeLibsSource Include="$(DrakeLibsRoot)UI\DrakeMenuAction.cs" />
+  </ItemGroup>
+</Project>

@@ -65,7 +65,12 @@ public static class DrakeMessage
 
     /// <summary>Valheim's own centre message, for when the new look is off. Used directly, not via <c>CustomizeLibsAPI</c>, which calls us.</summary>
     static void Fallback(string text) =>
+#if DRAKELIBS_GRAFT
+        // A mod that grafts only the UI module has no Libs patches: plain vanilla message.
+        MessageHud.instance?.ShowMessage(MessageHud.MessageType.Center, text);
+#else
         DrakeModsLibs.Patches.CharacterMessageInvoker.Show(Player.m_localPlayer, MessageHud.MessageType.Center, text, 0, null);
+#endif
 
     static UkMessageTone ToTone(DrakeMessageKind kind) => kind switch
     {

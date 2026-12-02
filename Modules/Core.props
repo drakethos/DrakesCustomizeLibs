@@ -1,0 +1,6 @@
+<Project>
+  <!-- Core: the shared store every copy of Libs (the package, or a module grafted into a mod) coordinates through. -->
+  <ItemGroup>
+    <DrakeLibsSource Include="$(DrakeLibsRoot)Runtime\LibsShared.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,4 @@
+<Project>
+  <!-- Stops MSBuild's upward search: the module build must not pick up the Libs mod's packaging and deploy steps. -->
+  <Import Project="$(MSBuildThisFileDirectory)..\environment.props" Condition="Exists('$(MSBuildThisFileDirectory)..\environment.props')" />
+</Project>

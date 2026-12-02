@@ -167,6 +167,11 @@ public sealed class UkWindow
     {
         _activeTabId = activeTabId;
         _tabs.Clear();
+#if DRAKELIBS_GRAFT
+        // Grafted UI module: the inventory tab host (Items module) isn't here, so there is never a tab row.
+        _tabs.Show(false);
+    }
+#else
         var item = DrakeTabHost.CurrentItem;
         if (!DrakeTabHost.IsOpen || item == null)
         {
@@ -193,6 +198,7 @@ public sealed class UkWindow
         // Our own tab row replaces the host's old strip (it comes back for tabs that haven't moved to this look).
         DrakeTabHost.HideStripForToolkit();
     }
+#endif
 
     public void HideTabs()
     {
@@ -204,11 +210,13 @@ public sealed class UkWindow
     {
         if (id == _activeTabId)
             return;
+#if !DRAKELIBS_GRAFT
         var item = DrakeTabHost.CurrentItem;
         if (item == null)
             return;
         CloseSilent();
         DrakeTabHost.OpenForItem(item, id);
+#endif
     }
 
     // ---------------------------------------------------------------- open / close
