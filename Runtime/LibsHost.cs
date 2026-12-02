@@ -23,6 +23,7 @@ internal static class LibsHost
 
     static bool _attached;
     static bool _isOwner;
+    static LibsFeature _applied;
     static Harmony? _harmony;
     static ManualLogSource? _log;
 
@@ -67,7 +68,8 @@ internal static class LibsHost
         lock (store)
         {
             var candidates = LibsShared.GetOrAdd("host.candidates", () => new List<object[]>());
-            candidates.Add(new object[] { guid, CustomizeLibsPlugin.Version, (Func<bool>)(() => _isOwner) });
+            // [3] marks a copy that asks for patch groups with Use(); a copy without it predates that and needs them all.
+            candidates.Add(new object[] { guid, CustomizeLibsPlugin.Version, (Func<bool>)(() => _isOwner), "features" });
             var log = LibsShared.GetOrAdd("host.attachLog", () => new List<string>());
 
             var owner = store.TryGetValue("host.owner", out var o) ? (object[])o : null;
@@ -94,9 +96,11 @@ internal static class LibsHost
     static void BecomeOwner(string hostGuid)
     {
         _harmony = new Harmony("drakemods.libs@" + hostGuid);
-        HarmonyPatchHub.ApplyAll(_harmony, Log);
+        _applied = LibsFeature.None;
         _isOwner = true;
+        SyncFeatures();
         UI.DrakeTabHost.PublishOwnerOps();
+        LibsShared.PublishOwnerOp("features.sync", (Action)SyncFeatures);
         LibsShared.Store["host.owner"] = new object[] { CustomizeLibsPlugin.Version, hostGuid, (Action)HandOver };
         LibsShared.Bump();
         RemoveOldStandalonePatches();
@@ -106,6 +110,7 @@ internal static class LibsHost
     {
         _harmony?.UnpatchSelf();
         _isOwner = false;
+        _applied = LibsFeature.None;
         Log.LogInfo("a mod with a newer DrakeModsLibs loaded; it owns the Libs patches now.");
     }
 
@@ -113,8 +118,56 @@ internal static class LibsHost
     {
         PrefabManager.OnVanillaPrefabsAvailable -= OnVanillaPrefabs;
         InventoryContextLocalization.Register();
+        // Every plugin has run Awake by now: pick up a copy that attached without asking for groups.
+        if (_isOwner)
+            SyncFeatures();
         // An old standalone plugin that loaded after the owner attached: remove its patches now.
         RemoveOldStandalonePatches();
+    }
+
+    /// <summary>The patch groups loaded mods asked for (shared by every copy).</summary>
+    static int[] RequestedCell => LibsShared.GetOrAdd("features.requested", () => new int[1]);
+
+    internal static LibsFeature Requested => (LibsFeature)System.Threading.Volatile.Read(ref RequestedCell[0]);
+
+    /// <summary>The groups the owner has patched in (read through the store, so any copy can answer).</summary>
+    internal static LibsFeature Applied => LibsShared.OwnerOp<Func<int>>("features.applied") is { } f ? (LibsFeature)f() : LibsFeature.None;
+
+    internal static void Use(LibsFeature features)
+    {
+        if (features == LibsFeature.None)
+            return;
+        var cell = RequestedCell;
+        int old, now;
+        do
+        {
+            old = System.Threading.Volatile.Read(ref cell[0]);
+            now = old | (int)features;
+        } while (old != now && System.Threading.Interlocked.CompareExchange(ref cell[0], now, old) != old);
+
+        LibsShared.GetOrAdd("features.log", () => new List<string>()).Add($"{_log?.SourceName ?? "?"}:{features}");
+        if (_isOwner)
+            SyncFeatures();
+        else
+            LibsShared.OwnerOp<Action>("features.sync")?.Invoke(); // an owner without groups patched everything already
+    }
+
+    /// <summary>Owner only: patch in the requested groups that aren't patched yet.</summary>
+    static void SyncFeatures()
+    {
+        if (!_isOwner || _harmony == null)
+            return;
+        LibsShared.PublishOwnerOp("features.applied", (Func<int>)(() => (int)_applied));
+        var want = Requested;
+        var candidates = LibsShared.GetOrAdd("host.candidates", () => new List<object[]>());
+        lock (candidates)
+            if (candidates.Any(c => c.Length < 4))
+                want |= LibsFeature.All;
+        var missing = want & ~_applied;
+        if (missing == LibsFeature.None)
+            return;
+        _applied |= missing;
+        HarmonyPatchHub.Apply(_harmony, Log, missing);
     }
 
     internal static void RemoveOldStandalonePatches()

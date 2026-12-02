@@ -1,0 +1,82 @@
+{
+  "name": "E-02 patch groups: each mod asks for what it needs; together that is every group, patched once",
+  "timeout": 60,
+  "steps": [
+    {
+      "do": "hook",
+      "name": "libs.featuresLog"
+    },
+    {
+      "do": "hook",
+      "name": "libs.attachLog"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.ownerCount",
+      "label": "exactly one copy owns the Libs patches",
+      "expect": "1"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.maxOwnersPerMethod",
+      "label": "no method is patched by two copies of Libs",
+      "expect": "1"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.featuresRequested",
+      "label": "the five mods together ask for every group",
+      "expect": "All"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.featuresApplied",
+      "label": "the owner patched every group",
+      "expect": "All"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.isPatched",
+      "label": "ItemDrop.GetHoverText is patched by Libs",
+      "expect": "yes",
+      "args": {
+        "method": "ItemDrop.GetHoverText"
+      }
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.isPatched",
+      "label": "ItemData.GetIcon is patched by Libs",
+      "expect": "yes",
+      "args": {
+        "method": "ItemData.GetIcon"
+      }
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.isPatched",
+      "label": "InventoryGui.DoCrafting is patched by Libs",
+      "expect": "yes",
+      "args": {
+        "method": "InventoryGui.DoCrafting"
+      }
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.isPatched",
+      "label": "InventoryGui.Awake is patched by Libs",
+      "expect": "yes",
+      "args": {
+        "method": "InventoryGui.Awake"
+      }
+    }
+  ]
+}

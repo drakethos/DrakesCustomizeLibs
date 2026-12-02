@@ -72,6 +72,28 @@ internal static class LibsTestHooks
     [TestHook("libs.patchedMethods")]
     static string PatchedMethods() => LibsPatches().Count().ToString();
 
+    /// <summary>Patch groups the loaded mods asked for (LibsFeature names, comma-separated; "None" when none).</summary>
+    [TestHook("libs.featuresRequested")]
+    static string FeaturesRequested() => LibsHost.Requested.ToString();
+
+    /// <summary>Patch groups the owner has patched in.</summary>
+    [TestHook("libs.featuresApplied")]
+    static string FeaturesApplied() => LibsHost.Applied.ToString();
+
+    /// <summary>Who asked for which groups ("source:groups;...").</summary>
+    [TestHook("libs.featuresLog")]
+    static string FeaturesLog() => string.Join(";", LibsShared.GetOrAdd("features.log", () => new List<string>()).ToArray());
+
+    /// <summary>Is one game method patched by the Libs owner? Args: "Type.Method" (e.g. "ItemDrop.GetHoverText").</summary>
+    [TestHook("libs.isPatched")]
+    static string IsPatched(string method)
+    {
+        var dot = method.LastIndexOf('.');
+        var typeName = method.Substring(0, dot);
+        var name = method.Substring(dot + 1);
+        return LibsPatches().Any(x => x.method.Name == name && x.method.DeclaringType?.Name == typeName) ? "yes" : "no";
+    }
+
     /// <summary>The most Libs copies patching one method (must be 1: no double patches).</summary>
     [TestHook("libs.maxOwnersPerMethod")]
     static string MaxOwnersPerMethod() => LibsPatches().Select(x => x.libsOwners.Length).DefaultIfEmpty(0).Max().ToString();

@@ -9,11 +9,12 @@ using HarmonyLib;
 namespace DrakeModsLibs;
 
 /// <summary>
-/// Installs the Libs patches. Only the copy that owns the patches (<see cref="Runtime.LibsHost"/>) calls this.
+/// Installs the Libs patches, one <see cref="LibsFeature"/> group at a time. Only the copy that owns the patches
+/// (<see cref="Runtime.LibsHost"/>) calls this, and only for the groups some loaded mod asked for.
 /// <para>
 /// Libs is compiled into each mod, so <c>PatchAll()</c> on a mod's assembly would also find the Libs
 /// <c>[HarmonyPatch]</c> classes. Every such class has <c>static bool Prepare() =&gt; HarmonyPatchHub.Applying;</c>,
-/// which is false except while this method runs, so a mod's own <c>PatchAll()</c> skips them.
+/// which is false except while this hub runs, so a mod's own <c>PatchAll()</c> skips them.
 /// </para>
 /// </summary>
 internal static class HarmonyPatchHub
@@ -21,23 +22,68 @@ internal static class HarmonyPatchHub
     /// <summary>True only while the owner copy is applying the Libs attribute patches.</summary>
     internal static bool Applying { get; private set; }
 
-    internal static void ApplyAll(Harmony harmony, ManualLogSource log)
+    /// <summary>Which group each Libs [HarmonyPatch] class belongs to, by its outermost type's name.</summary>
+    static readonly Dictionary<string, LibsFeature> GroupOf = new(StringComparer.Ordinal)
     {
-        InventoryStackPatches.Apply(harmony, log);
-        ItemTooltipPatches.Apply(harmony, log);
-        DropHudMessagePatches.ApplyDropItemPendingCapture(harmony, log);
+        ["CharacterShowPickupMessagePatch"] = LibsFeature.ItemDisplay,
+        ["CharacterShowRemovedMessagePatch"] = LibsFeature.ItemDisplay,
+        ["Patches"] = LibsFeature.ItemDisplay, // Patches.HoverTextPatch (ItemDrop hover text / name)
+        ["ItemStandPatch"] = LibsFeature.ItemDisplay,
+        ["DropHudMessagePatches"] = LibsFeature.ItemDisplay,
+        ["ItemDataDecoratedNameLikePatch"] = LibsFeature.ItemDisplay,
+        ["InventoryGridDisplayTooltipPatch"] = LibsFeature.ItemDisplay,
+
+        ["ItemLookPatches"] = LibsFeature.ItemLook,
+        ["ItemWorldLookPatches"] = LibsFeature.ItemLook,
+        ["ItemIconPatches"] = LibsFeature.ItemLook,
+
+        ["InventoryContextHintPatch"] = LibsFeature.InventoryMenu,
+        ["InventoryContextOpenPatch"] = LibsFeature.InventoryMenu,
+
+        ["DrakeDiscovery"] = LibsFeature.Discovery,
+    };
+
+    /// <summary>Apply the given groups (the caller passes only groups not applied yet).</summary>
+    internal static void Apply(Harmony harmony, ManualLogSource log, LibsFeature groups)
+    {
+        if (groups == LibsFeature.None)
+            return;
+
+        if ((groups & LibsFeature.Stacks) != 0)
+            InventoryStackPatches.Apply(harmony, log);
+        if ((groups & LibsFeature.ItemDisplay) != 0)
+        {
+            ItemTooltipPatches.Apply(harmony, log);
+            DropHudMessagePatches.ApplyDropItemPendingCapture(harmony, log);
+        }
+
         Applying = true;
         try
         {
             foreach (var type in LibsPatchClasses())
-                harmony.CreateClassProcessor(type).Patch();
+                if ((GroupFor(type, log) & groups) != 0)
+                    harmony.CreateClassProcessor(type).Patch();
         }
         finally
         {
             Applying = false;
         }
-        DropHudMessagePatches.ApplyMessageHudShowMessage(harmony, log);
-        log.LogInfo("[DrakeModsLibs] Display Harmony patches applied.");
+
+        if ((groups & LibsFeature.ItemDisplay) != 0)
+            DropHudMessagePatches.ApplyMessageHudShowMessage(harmony, log);
+        log.LogInfo($"[DrakeModsLibs] Harmony patches applied: {groups}.");
+    }
+
+    static LibsFeature GroupFor(Type type, ManualLogSource log)
+    {
+        var outer = type;
+        while (outer.DeclaringType != null)
+            outer = outer.DeclaringType;
+        if (GroupOf.TryGetValue(outer.Name, out var g))
+            return g;
+        // A new patch class nobody mapped: patch it with any group rather than lose it, and say so.
+        log.LogWarning($"[DrakeModsLibs] Patch class {type.FullName} has no feature group in HarmonyPatchHub; applying it with every group.");
+        return LibsFeature.All;
     }
 
     /// <summary>The Libs [HarmonyPatch] classes in this assembly (not the host mod's own patch classes).</summary>

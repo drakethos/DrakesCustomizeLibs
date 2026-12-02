@@ -1,0 +1,5 @@
+{
+  "name": "DrakeModsLibs-Lean-ReskinIt",
+  "description": "Run with only ReskinIt (and DrakesTestLab): ReskinIt alone patches looks, stacks, the inventory menu and discovery, not names.",
+  "resetBetweenTests": false
+}

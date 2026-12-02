@@ -1,0 +1,72 @@
+{
+  "name": "L-01 RenameIt alone patches names, looks, stacks and the inventory menu, not discovery",
+  "timeout": 60,
+  "steps": [
+    {
+      "do": "hook",
+      "name": "libs.featuresLog"
+    },
+    {
+      "do": "hook",
+      "name": "libs.attachLog"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.ownerCount",
+      "label": "exactly one copy owns the Libs patches",
+      "expect": "1"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.maxOwnersPerMethod",
+      "label": "no method is patched by two copies of Libs",
+      "expect": "1"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.featuresRequested",
+      "label": "RenameIt asked for: ItemDisplay, ItemLook, Stacks, InventoryMenu",
+      "expect": "ItemDisplay, ItemLook, Stacks, InventoryMenu"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.featuresApplied",
+      "label": "the owner patched exactly the requested groups",
+      "expect": "ItemDisplay, ItemLook, Stacks, InventoryMenu"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.isPatched",
+      "label": "ItemDrop.GetHoverText is patched by Libs",
+      "expect": "yes",
+      "args": {
+        "method": "ItemDrop.GetHoverText"
+      }
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.isPatched",
+      "label": "InventoryGui.Awake is patched by Libs",
+      "expect": "yes",
+      "args": {
+        "method": "InventoryGui.Awake"
+      }
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.isPatched",
+      "label": "InventoryGui.DoCrafting is not patched by Libs",
+      "expect": "no",
+      "args": {
+        "method": "InventoryGui.DoCrafting"
+      }
+    }
+  ]
+}

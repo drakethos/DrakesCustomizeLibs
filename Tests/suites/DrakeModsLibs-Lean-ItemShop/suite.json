@@ -1,0 +1,5 @@
+{
+  "name": "DrakeModsLibs-Lean-ItemShop",
+  "description": "Run with only ItemShop (and DrakesTestLab): ItemShop alone patches names, looks and stacks only.",
+  "resetBetweenTests": false
+}

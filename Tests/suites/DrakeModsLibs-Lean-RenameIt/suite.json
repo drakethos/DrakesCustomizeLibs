@@ -1,0 +1,5 @@
+{
+  "name": "DrakeModsLibs-Lean-RenameIt",
+  "description": "Run with only RenameIt (and DrakesTestLab): RenameIt alone patches names, looks, stacks and the inventory menu, not discovery.",
+  "resetBetweenTests": false
+}

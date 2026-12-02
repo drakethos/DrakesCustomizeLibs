@@ -1,0 +1,49 @@
+{
+  "name": "L-01 ServerTeams alone asks for no item patch groups, so Libs patches nothing",
+  "timeout": 60,
+  "steps": [
+    {
+      "do": "hook",
+      "name": "libs.featuresLog"
+    },
+    {
+      "do": "hook",
+      "name": "libs.attachLog"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.ownerCount",
+      "label": "exactly one copy owns the Libs patches",
+      "expect": "1"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.maxOwnersPerMethod",
+      "label": "no method is patched by two copies of Libs",
+      "expect": "1"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.featuresRequested",
+      "label": "ServerTeams asked for: None",
+      "expect": "None"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.featuresApplied",
+      "label": "the owner patched exactly the requested groups",
+      "expect": "None"
+    },
+    {
+      "do": "check",
+      "check": "hook",
+      "name": "libs.patchedMethods",
+      "label": "no game method carries a Libs patch",
+      "expect": "0"
+    }
+  ]
+}
