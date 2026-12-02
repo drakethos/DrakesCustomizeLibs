@@ -21,8 +21,8 @@
       "do": "check",
       "check": "hook",
       "name": "libs.maxOwnersPerMethod",
-      "label": "no method is patched by two copies of Libs",
-      "expect": "1"
+      "label": "no method is patched by two copies of Libs (0 when nothing is patched)",
+      "max": 1
     },
     {
       "do": "check",

@@ -1,5 +1,0 @@
-{
-  "name": "DrakeModsLibs-Lean-ServerTeams",
-  "description": "Run with only ServerTeams (and DrakesTestLab): ServerTeams alone asks for no item patch groups, so Libs patches nothing.",
-  "resetBetweenTests": false
-}
