@@ -1,5 +1,9 @@
 # DrakeModsLibs
 
+## Unreleased
+- **Quieter compatibility report.** `BepInEx/DrakeMods-compat-report.txt` is written only when something actually goes wrong, and no longer marks shared methods as `[RISK]`.
+- **Fix: the report no longer wipes itself on Linux**, where each write could delete what came before.
+
 ## 1.0.7
 - **Plays safely with other mods.** Libs' own patches are applied one class at a time through ModGuard: one broken hook switches off only its feature, errors in hooked methods say which mod they came from (`Error origin: ...`), and `BepInEx/DrakeMods-compat-report.txt` lists the methods Libs shares with other mods.
 - **Respects other mods' interaction gates on item stands.** When another mod's prefix blocks `ItemStand.UseItem` (a ward, or a roleplay/progression gate such as VRPCore's), the stand's saved name is left alone: no name on an empty stand, and the mounted item keeps its name.

@@ -30,9 +30,9 @@ namespace DrakeModsLibs.Defense;
 /// passes through, the stack is walked to find the mod that threw it. If it was us the log says so (and the
 /// error is contained when that is safe); if it was another mod the log says that instead, and the exception
 /// is left untouched. Each distinct error is logged once, with a count.</item>
-/// <item><b>Overlap report.</b> After every plugin has loaded, the methods we patch that other mods also patch are
-/// listed (with who, and the risky kinds: transpilers and bool prefixes that can skip the original).
-/// Written to <c>BepInEx/DrakeMods-compat-report.txt</c> — the file to ask users for.</item>
+/// <item><b>Problem report.</b> <c>BepInEx/DrakeMods-compat-report.txt</c> is written only when something went wrong
+/// (skipped patch, failed step, error involving us). It then also carries the plugin list and the methods we share
+/// with other mods as background. A healthy launch writes nothing and removes last launch's file.</item>
 /// </list>
 /// <para>Set the environment variable <c>DRAKEMODS_NO_GUARD=1</c> to disable the finalizers (patching is still isolated).</para>
 /// </summary>
@@ -49,7 +49,11 @@ public sealed class ModGuard
     static Dictionary<Assembly, string>? _pluginByAssembly;
     static int _pluginCountAtBuild = -1;
     static bool _runnerSpawned;
+    static bool _allLoaded;
+    static bool _contextWritten;
+    static DateTime _launchTime = DateTime.MinValue;
     const long ReportFileCapBytes = 256 * 1024;
+    const string ReportHeader = "=== Drake mods problem report ===\nWritten only when something went wrong. Send this file and BepInEx/LogOutput.log to the mod page or drakethos@gmail.com.\n\n";
 
     static readonly MethodInfo FinalizerMethod =
         typeof(ModGuard).GetMethod(nameof(Finalizer), BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -95,6 +99,10 @@ public sealed class ModGuard
         var guard = new ModGuard(name, guid, version, assembly, harmony, log);
         lock (Gate)
             Guards.Add(guard);
+        // From the game's own uptime: Process.StartTime is unreliable under Mono on Linux and made every write
+        // look like an earlier launch's file, wiping the report.
+        if (_launchTime == DateTime.MinValue)
+            _launchTime = DateTime.Now - TimeSpan.FromSeconds(Time.realtimeSinceStartup);
         SpawnRunner();
         return guard;
     }
@@ -395,7 +403,8 @@ public sealed class ModGuard
             // The original error is already logged by the game/BepInEx; our note is context. Only a real overlap
             // with us is worth a Warning.
             if (conflict) attached._log.LogWarning(msg); else attached._log.LogInfo(msg);
-            AppendReport("FOREIGN-ERROR " + msg);
+            // Another mod failing on its own is not our problem to report.
+            if (conflict) AppendReport("FOREIGN-ERROR " + msg);
         }
 
         return ex;
@@ -661,7 +670,7 @@ public sealed class ModGuard
                 if (kind == "transpiler")
                     note = "rewrites the method IL";
                 else if (kind == "prefix" && p.PatchMethod != null && p.PatchMethod.ReturnType == typeof(bool))
-                    note = "can skip the original and lower-priority prefixes";
+                    note = "may skip the game method";
 
                 yield return (LabelForAssembly(asm, p.owner), $"{kind}, priority {p.priority}", note, ours);
             }
@@ -720,7 +729,7 @@ public sealed class ModGuard
             {
                 foreach (var g in SnapshotGuards())
                     g.Arm();
-                WriteOverlapReport();
+                OnAllLoaded();
             }
             catch (Exception ex)
             {
@@ -737,8 +746,33 @@ public sealed class ModGuard
             return Guards.ToList();
     }
 
-    static void WriteOverlapReport()
+    static void OnAllLoaded()
     {
+        _allLoaded = true;
+        foreach (var g in SnapshotGuards())
+        {
+            if (g._failedClasses.Count > 0)
+                g._log.LogWarning(
+                    $"[{g.Name}] {g._failedClasses.Count} patch class(es) could not be applied, so those features are off. " +
+                    $"Please send BepInEx/LogOutput.log and BepInEx/{ReportFileName} to {g.ReportTo}.");
+        }
+
+        bool problemsDuringLoad;
+        lock (FileGate)
+        {
+            var path = ReportPath();
+            ResetIfStaleUnlocked(path); // last launch's report no longer applies
+            problemsDuringLoad = File.Exists(path);
+        }
+
+        if (problemsDuringLoad)
+            WriteContext();
+    }
+
+    /// <summary>Background for a report: plugin list and shared methods. Only called once something went wrong.</summary>
+    static void WriteContext()
+    {
+        _contextWritten = true;
         var guards = SnapshotGuards();
         if (guards.Count == 0)
             return;
@@ -776,7 +810,7 @@ public sealed class ModGuard
                 if (isRisky)
                     risky++;
 
-                lines.AppendLine($"  {(isRisky ? "[RISK] " : "       ")}{Describe(m)}");
+                lines.AppendLine($"  {(isRisky ? "* " : "  ")}{Describe(m)}");
                 foreach (var o in others)
                     lines.AppendLine($"          also: {o.Label} ({o.Kind}){(o.Note.Length > 0 ? " — " + o.Note : string.Empty)}");
             }
@@ -785,20 +819,11 @@ public sealed class ModGuard
             sb.AppendLine($"Patch classes applied: {g._appliedClasses}, skipped: {g._failedClasses.Count}");
             foreach (var f in g._failedClasses)
                 sb.AppendLine($"  skipped: {f}");
-            sb.AppendLine($"Patched methods: {g._armed.Count}; shared with other mods: {shared}; risky overlaps: {risky}");
+            sb.AppendLine($"Patched methods: {g._armed.Count}; shared with other mods: {shared}; of those, another mod can change {risky} (*)");
+            sb.AppendLine("Sharing a method is normal in a modpack and is not an error by itself.");
             if (shared > 0)
                 sb.Append(lines);
             sb.AppendLine();
-
-            // Overlaps alone are normal in a modpack: one Info line, details in the report. The "please report" text is
-            // only printed when something actually fails (skipped patch class here, or a runtime error later).
-            g._log.LogInfo(
-                $"[{g.Name}] Compat check: {g._armed.Count} patched methods, {shared} shared with other mods, {risky} to watch. " +
-                $"Details: BepInEx/{ReportFileName}");
-            if (g._failedClasses.Count > 0)
-                g._log.LogWarning(
-                    $"[{g.Name}] {g._failedClasses.Count} patch class(es) could not be applied, so those features are off. " +
-                    $"Please send BepInEx/LogOutput.log and BepInEx/{ReportFileName} to {g.ReportTo}.");
         }
 
         WriteSection(guards[0].Assembly.GetName().Name ?? "mod", sb.ToString());
@@ -814,7 +839,7 @@ public sealed class ModGuard
             {
                 var path = ReportPath();
                 ResetIfStaleUnlocked(path);
-                var text = File.Exists(path) ? File.ReadAllText(path) : "=== Drake mods compatibility report ===\nSend this file and BepInEx/LogOutput.log to the mod page or drakethos@gmail.com when reporting a conflict.\n(runtime errors are appended as they happen)\n\n";
+                var text = File.Exists(path) ? File.ReadAllText(path) : ReportHeader;
                 var begin = $"#### BEGIN {key}\n";
                 var end = $"#### END {key}\n";
                 var a = text.IndexOf(begin, StringComparison.Ordinal);
@@ -838,7 +863,7 @@ public sealed class ModGuard
     {
         try
         {
-            if (File.Exists(path) && File.GetLastWriteTime(path) < Process.GetCurrentProcess().StartTime)
+            if (File.Exists(path) && File.GetLastWriteTime(path) < _launchTime.AddSeconds(-5))
                 File.Delete(path);
         }
         catch
@@ -859,7 +884,25 @@ public sealed class ModGuard
                 ResetIfStaleUnlocked(path);
                 if (File.Exists(path) && new FileInfo(path).Length > ReportFileCapBytes)
                     return;
+                if (!File.Exists(path))
+                {
+                    File.WriteAllText(path, ReportHeader);
+                    _contextWritten = false;
+                }
                 File.AppendAllText(path, $"[{DateTime.Now:HH:mm:ss}] {text}{Environment.NewLine}");
+            }
+            catch
+            {
+                // diagnostics must never throw
+            }
+        }
+
+        // Problems found while plugins are still loading get their background from OnAllLoaded.
+        if (_allLoaded && !_contextWritten)
+        {
+            try
+            {
+                WriteContext();
             }
             catch
             {
