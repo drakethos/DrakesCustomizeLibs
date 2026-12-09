@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using BepInEx.Logging;
+using DrakeModsLibs.Defense;
 using DrakeModsLibs.Patches;
 using HarmonyLib;
 
@@ -43,18 +44,22 @@ internal static class HarmonyPatchHub
         ["DrakeDiscovery"] = LibsFeature.Discovery,
     };
 
-    /// <summary>Apply the given groups (the caller passes only groups not applied yet).</summary>
-    internal static void Apply(Harmony harmony, ManualLogSource log, LibsFeature groups)
+    /// <summary>
+    /// Apply the given groups (the caller passes only groups not applied yet). Each step and patch class goes through
+    /// <paramref name="guard"/> (ModGuard): one that cannot be applied (game update, another mod's transpiler) is skipped
+    /// and named in the log instead of leaving the rest unpatched.
+    /// </summary>
+    internal static void Apply(Harmony harmony, ManualLogSource log, LibsFeature groups, ModGuard guard)
     {
         if (groups == LibsFeature.None)
             return;
 
         if ((groups & LibsFeature.Stacks) != 0)
-            InventoryStackPatches.Apply(harmony, log);
+            guard.Try("inventory stack patches", () => InventoryStackPatches.Apply(harmony, log));
         if ((groups & LibsFeature.ItemDisplay) != 0)
         {
-            ItemTooltipPatches.Apply(harmony, log);
-            DropHudMessagePatches.ApplyDropItemPendingCapture(harmony, log);
+            guard.Try("item tooltip patches", () => ItemTooltipPatches.Apply(harmony, log));
+            guard.Try("drop HUD pending-capture patch", () => DropHudMessagePatches.ApplyDropItemPendingCapture(harmony, log));
         }
 
         Applying = true;
@@ -62,7 +67,7 @@ internal static class HarmonyPatchHub
         {
             foreach (var type in LibsPatchClasses())
                 if ((GroupFor(type, log) & groups) != 0)
-                    harmony.CreateClassProcessor(type).Patch();
+                    guard.PatchClass(type);
         }
         finally
         {
@@ -70,7 +75,8 @@ internal static class HarmonyPatchHub
         }
 
         if ((groups & LibsFeature.ItemDisplay) != 0)
-            DropHudMessagePatches.ApplyMessageHudShowMessage(harmony, log);
+            guard.Try("HUD show-message patch", () => DropHudMessagePatches.ApplyMessageHudShowMessage(harmony, log));
+        guard.Arm();
         log.LogInfo($"[DrakeModsLibs] Harmony patches applied: {groups}.");
     }
 

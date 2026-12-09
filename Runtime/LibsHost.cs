@@ -25,6 +25,7 @@ internal static class LibsHost
     static bool _isOwner;
     static LibsFeature _applied;
     static Harmony? _harmony;
+    static Defense.ModGuard? _guard;
     static ManualLogSource? _log;
 
     internal static bool IsAttached => _attached;
@@ -96,6 +97,10 @@ internal static class LibsHost
     static void BecomeOwner(string hostGuid)
     {
         _harmony = new Harmony("drakemods.libs@" + hostGuid);
+        // Libs' patches go through ModGuard (one class at a time, errors attributed to the mod that caused them).
+        _guard = Defense.ModGuard.Create(CustomizeLibsPlugin.ModName, CustomizeLibsPlugin.GUID, CustomizeLibsPlugin.Version,
+            typeof(LibsHost).Assembly, _harmony, Log);
+        _guard.ReportTo = "the mod's Hexium page (https://valheim.hexium.gg/mods/DrakeMods/DrakeModsLibs, Threads tab) or drakethos@gmail.com";
         _applied = LibsFeature.None;
         _isOwner = true;
         SyncFeatures();
@@ -155,7 +160,7 @@ internal static class LibsHost
     /// <summary>Owner only: patch in the requested groups that aren't patched yet.</summary>
     static void SyncFeatures()
     {
-        if (!_isOwner || _harmony == null)
+        if (!_isOwner || _harmony == null || _guard == null)
             return;
         LibsShared.PublishOwnerOp("features.applied", (Func<int>)(() => (int)_applied));
         var want = Requested;
@@ -167,7 +172,7 @@ internal static class LibsHost
         if (missing == LibsFeature.None)
             return;
         _applied |= missing;
-        HarmonyPatchHub.Apply(_harmony, Log, missing);
+        HarmonyPatchHub.Apply(_harmony, Log, missing, _guard);
     }
 
     internal static void RemoveOldStandalonePatches()
