@@ -1,5 +1,10 @@
 # Embedded Libs: one source, no Libs mod, full compatibility
 
+> **Current direction (2026-12-02):** the DrakeModsLibs **package stays** for the mods built around it (RenameIt, ReskinIt,
+> ItemShop, LockSmith). Other mods graft only the modules they use (`Modules/`, e.g. ServerTeams: UI). The shared store,
+> patch ownership and hand-over below are what lets the package and grafted copies cooperate. "Every mod embeds all of
+> Libs" (below) was the first plan and is superseded; the machinery is reused for grafting.
+
 Status: **implemented on `feature/embedded-libs`** (2026-11-24) in DrakeModsLibs, RenameIt, ReskinIt, ItemShop, LockSmith, DrakesServerTeams, DrakesTestLab and DrakesOmniConfig. Not merged or released. See "Implementation" right below for where the build differs from the plan, and the spike results under section 7.
 
 ## Implementation (2026-11-24)
