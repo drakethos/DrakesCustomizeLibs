@@ -94,7 +94,7 @@ public static class ForgeSprites
             .FirstOrDefault(m => m != null && m.shader != null && m.shader.name == "Standard" && m.IsKeywordEnabled("_ALPHATEST_ON"));
         if (_template == null)
         {
-            Jotunn.Logger.LogInfo("[Forge] No vanilla cutout material found; using Standard set to cutout.");
+            ForgeAssets.Log.LogInfo("[Forge] No vanilla cutout material found; using Standard set to cutout.");
             _template = new Material(Shader.Find("Standard"));
             _template.SetFloat("_Mode", 1f);
             _template.EnableKeyword("_ALPHATEST_ON");

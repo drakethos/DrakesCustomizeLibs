@@ -3,6 +3,7 @@
 ## 1.1.0
 
 - **Icon.** Brass knot on the workshop brown. DrakeMods, Libs, and a short code panel.
+- **Forge helpers without Jotunn.** `DrakeModsLibs.Forge` (ForgeLook, ForgeSprites, ForgeTextures) finds prefabs and materials itself, the way Forge Runtime 0.5 does: ZNetScene, ObjectDB, then Valheim's soft-referenced assets (creatures and props that aren't loaded at the main menu now resolve too). Same names and results as before.
 - **Patches only what installed mods use.** Libs' patches are in groups (item names, item looks, stacks, the inventory menu, craft discovery). A group is patched only when a mod asks for it (`DrakeLibs.Use`); the DrakeModsLibs package asks for every group, so mods that depend on it work as before.
 - **One shared store across copies.** Mods that carry part of Libs (grafted modules, see Modules/) and the DrakeModsLibs package coordinate through one store: one owner for the patches (the newest Libs), one list of open windows, one Esc handler.
 - **Modules a mod can graft in** (`Modules/`, `<DrakeLibsModules>UI</DrakeLibsModules>`): a mod that only needs the UI toolkit compiles that module in from this source instead of requiring the package.

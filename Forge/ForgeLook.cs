@@ -2,10 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using Jotunn.Configs;
-using Jotunn.Managers;
 using UnityEngine;
-using Logger = Jotunn.Logger;
 
 namespace DrakeModsLibs.Forge;
 
@@ -81,7 +78,7 @@ public static class ForgeLook
         }
 
         if (!matched)
-            Logger.LogWarning($"[Forge] {prefab.name}: no material {(target ?? (slot.HasValue ? "slot " + slot : "at all"))}");
+            ForgeAssets.Log.LogWarning($"[Forge] {prefab.name}: no material {(target ?? (slot.HasValue ? "slot " + slot : "at all"))}");
     }
 
     /// <summary>Chest/legs armour: the material Valheim paints on the player's body when worn.</summary>
@@ -90,15 +87,15 @@ public static class ForgeLook
         var shared = prefab.GetComponent<ItemDrop>()?.m_itemData?.m_shared;
         if (shared?.m_armorMaterial == null)
         {
-            Logger.LogWarning($"[Forge] {prefab.name}: no body armour material (only chest and leg armour have one)");
+            ForgeAssets.Log.LogWarning($"[Forge] {prefab.name}: no body armour material (only chest and leg armour have one)");
             return;
         }
 
         Material? source = null;
         if (fromPrefab != null)
-            source = PrefabManager.Instance.GetPrefab(fromPrefab)?.GetComponent<ItemDrop>()?.m_itemData?.m_shared?.m_armorMaterial;
+            source = ForgeAssets.GetPrefab(fromPrefab)?.GetComponent<ItemDrop>()?.m_itemData?.m_shared?.m_armorMaterial;
         else if (fromMaterial != null)
-            source = PrefabManager.Cache.GetPrefab<Material>(fromMaterial);
+            source = ForgeAssets.Find<Material>(fromMaterial);
         shared.m_armorMaterial = Build(source ?? shared.m_armorMaterial, shader, edit);
     }
 
@@ -127,7 +124,7 @@ public static class ForgeLook
             if (Shader.Find(shader) is { } found)
                 material.shader = found;
             else
-                Logger.LogWarning($"[Forge] Shader {shader} not found");
+                ForgeAssets.Log.LogWarning($"[Forge] Shader {shader} not found");
         }
 
         edit?.Invoke(material);
@@ -138,13 +135,13 @@ public static class ForgeLook
     {
         if (fromPrefab != null)
         {
-            var materials = PrefabManager.Instance.GetPrefab(fromPrefab) is { } prefab
+            var materials = ForgeAssets.GetPrefab(fromPrefab) is { } prefab
                 ? Renderers(prefab).SelectMany(r => r.sharedMaterials).Where(m => m != null).ToList()
                 : new List<Material>();
             return fromMaterial == null ? materials.FirstOrDefault() : materials.FirstOrDefault(m => MaterialName(m) == fromMaterial);
         }
 
-        return fromMaterial != null ? PrefabManager.Cache.GetPrefab<Material>(fromMaterial) : null;
+        return fromMaterial != null ? ForgeAssets.Find<Material>(fromMaterial) : null;
     }
 
     // ---- shape ----
@@ -152,10 +149,10 @@ public static class ForgeLook
     /// <summary>Shows another prefab's (highest-detail) static meshes instead of this one's.</summary>
     public static void BorrowMesh(GameObject prefab, string sourceName)
     {
-        var source = PrefabManager.Instance.GetPrefab(sourceName);
+        var source = ForgeAssets.GetPrefab(sourceName);
         if (source == null)
         {
-            Logger.LogWarning($"[Forge] {prefab.name}: mesh source {sourceName} not found");
+            ForgeAssets.Log.LogWarning($"[Forge] {prefab.name}: mesh source {sourceName} not found");
             return;
         }
 
@@ -192,7 +189,7 @@ public static class ForgeLook
         var bytes = ForgeTextures.ReadEmbedded(owner, file) ?? ForgeTextures.ReadLoose(owner, file);
         if (bytes == null)
         {
-            Logger.LogWarning($"[Forge] {owner.GetName().Name}: model {file} not found (embedded or beside the DLL).");
+            ForgeAssets.Log.LogWarning($"[Forge] {owner.GetName().Name}: model {file} not found (embedded or beside the DLL).");
             return null;
         }
 
@@ -203,11 +200,11 @@ public static class ForgeLook
         }
         catch (Gltf.GlbException ex)
         {
-            Logger.LogWarning($"[Forge] {prefab.name}: model {file}: {ex.Message}");
+            ForgeAssets.Log.LogWarning($"[Forge] {prefab.name}: model {file}: {ex.Message}");
             return null;
         }
         foreach (var warning in model.Warnings)
-            Logger.LogWarning($"[Forge] {prefab.name}: model {file}: {warning}");
+            ForgeAssets.Log.LogWarning($"[Forge] {prefab.name}: model {file}: {warning}");
 
         var donors = Renderers(prefab).ToList();
         var template = donors.SelectMany(r => r.sharedMaterials).FirstOrDefault(m => m != null);
@@ -267,7 +264,7 @@ public static class ForgeLook
         var any = Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(m => m != null && m.shader != null)?.shader;
         if (any != null)
             return any;
-        Logger.LogWarning("[Forge] No usable shader for .glb materials — visuals may be pink/missing.");
+        ForgeAssets.Log.LogWarning("[Forge] No usable shader for .glb materials — visuals may be pink/missing.");
         return Shader.Find("Hidden/InternalErrorShader") ?? Shader.Find("Sprites/Default")!;
     }
 
@@ -314,10 +311,10 @@ public static class ForgeLook
     /// </summary>
     public static GameObject? AddPart(GameObject prefab, string sourcePrefab, string? child, Vector3 position, Vector3 rotation, Vector3 scale)
     {
-        var source = PrefabManager.Instance.GetPrefab(sourcePrefab);
+        var source = ForgeAssets.GetPrefab(sourcePrefab);
         if (source == null)
         {
-            Logger.LogWarning($"[Forge] {prefab.name}: part source {sourcePrefab} not found");
+            ForgeAssets.Log.LogWarning($"[Forge] {prefab.name}: part source {sourcePrefab} not found");
             return null;
         }
 
@@ -365,7 +362,7 @@ public static class ForgeLook
         }
 
         if (copied == 0)
-            Logger.LogWarning($"[Forge] {prefab.name}: no meshes in {sourcePrefab}{(child != null ? $" named like '{child}'" : "")}");
+            ForgeAssets.Log.LogWarning($"[Forge] {prefab.name}: no meshes in {sourcePrefab}{(child != null ? $" named like '{child}'" : "")}");
         return part;
     }
 
@@ -404,7 +401,7 @@ public static class ForgeLook
         foreach (var component in prefab.GetComponents<T>())
             UnityEngine.Object.DestroyImmediate(component);
         if (prefab.GetComponent<T>() != null)
-            Logger.LogWarning($"[Forge] {prefab.name}: Unity kept {typeof(T).Name} (another component requires it)");
+            ForgeAssets.Log.LogWarning($"[Forge] {prefab.name}: Unity kept {typeof(T).Name} (another component requires it)");
     }
 
     public static T Add<T>(GameObject prefab) where T : Component => prefab.GetComponent<T>() ?? prefab.AddComponent<T>();
@@ -458,31 +455,31 @@ public static class ForgeLook
             glow.AddComponent<ForgeNightOnlyLight>();
     }
 
-    // ---- names ----
+    // ---- names ---- (Valheim prefab names; the same values as Jotunn's CraftingStations / PieceTables)
 
     /// <summary>Friendly station names ("workbench", "forge"…) to Valheim prefab names; anything else passes through.</summary>
     public static string? Station(string? name) => name?.Trim().ToLowerInvariant() switch
     {
         null or "" or "none" => null,
-        "workbench" => CraftingStations.Workbench,
-        "forge" => CraftingStations.Forge,
-        "stonecutter" => CraftingStations.Stonecutter,
-        "cauldron" => CraftingStations.Cauldron,
-        "artisan" or "artisantable" => CraftingStations.ArtisanTable,
-        "blackforge" => CraftingStations.BlackForge,
-        "galdr" or "galdrtable" => CraftingStations.GaldrTable,
-        "meadketill" => CraftingStations.MeadKetill,
-        "preptable" or "foodpreparationtable" => CraftingStations.FoodPreparationTable,
+        "workbench" => "piece_workbench",
+        "forge" => "forge",
+        "stonecutter" => "piece_stonecutter",
+        "cauldron" => "piece_cauldron",
+        "artisan" or "artisantable" => "piece_artisanstation",
+        "blackforge" => "blackforge",
+        "galdr" or "galdrtable" => "piece_magetable",
+        "meadketill" => "piece_MeadCauldron",
+        "preptable" or "foodpreparationtable" => "piece_preptable",
         _ => name
     };
 
     /// <summary>"hammer", "hoe", "cultivator", "servingtray" to Valheim piece tables; anything else passes through.</summary>
     public static string PieceTable(string? name) => name?.Trim().ToLowerInvariant() switch
     {
-        null or "" or "hammer" => PieceTables.Hammer,
-        "hoe" => PieceTables.Hoe,
-        "cultivator" => PieceTables.Cultivator,
-        "servingtray" => PieceTables.ServingTray,
+        null or "" or "hammer" => "_HammerPieceTable",
+        "hoe" => "_HoePieceTable",
+        "cultivator" => "_CultivatorPieceTable",
+        "servingtray" => "_FeasterPieceTable",
         _ => name!
     };
 

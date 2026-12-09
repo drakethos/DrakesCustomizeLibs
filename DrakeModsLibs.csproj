@@ -32,6 +32,7 @@
     <Reference Include="assembly_utils"><HintPath>$(PublicizedAssembliesPath)\assembly_utils_publicized.dll</HintPath></Reference>
     <Reference Include="ServerSync"><HintPath>libs\ServerSync.dll</HintPath></Reference>
     <Reference Include="Jotunn"><HintPath>packages\JotunnLib.2.26.1\lib\net462\Jotunn.dll</HintPath></Reference>
+    <Reference Include="SoftReferenceableAssets"><HintPath>$(CorlibPath)\SoftReferenceableAssets.dll</HintPath><Private>False</Private></Reference>
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(CorlibPath)\UnityEngine.CoreModule.dll</HintPath></Reference>
     <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(CorlibPath)\UnityEngine.IMGUIModule.dll</HintPath></Reference>
@@ -47,6 +48,7 @@
   </ItemGroup>
   <ItemGroup>
 
+    <Compile Include="Forge\ForgeAssets.cs" />
     <Compile Include="Forge\ForgeLook.cs" />
     <Compile Include="Forge\ForgeSprites.cs" />
     <Compile Include="Forge\ForgeTextures.cs" />

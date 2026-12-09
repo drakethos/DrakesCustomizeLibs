@@ -35,14 +35,14 @@ public static class ForgeTextures
         Texture2D? texture = null;
         if (bytes == null)
         {
-            Jotunn.Logger.LogWarning($"[Forge] {owner.GetName().Name}: image {file} not found (embedded or beside the DLL).");
+            ForgeAssets.Log.LogWarning($"[Forge] {owner.GetName().Name}: image {file} not found (embedded or beside the DLL).");
         }
         else
         {
             texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, normalMap) { name = Path.GetFileNameWithoutExtension(file) };
             if (!LoadImage(texture, bytes))
             {
-                Jotunn.Logger.LogWarning($"[Forge] {file} is not a readable PNG or JPG.");
+                ForgeAssets.Log.LogWarning($"[Forge] {file} is not a readable PNG or JPG.");
                 texture = null;
             }
             else if (normalMap)
