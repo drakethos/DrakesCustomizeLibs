@@ -67,9 +67,48 @@ public static class DrakeMessage
     static void Fallback(string text) =>
 #if DRAKELIBS_GRAFT
         // A mod that grafts only the UI module has no Libs patches: plain vanilla message.
-        MessageHud.instance?.ShowMessage(MessageHud.MessageType.Center, text);
+        VanillaCenterMessage(text);
 #else
         DrakeModsLibs.Patches.CharacterMessageInvoker.Show(Player.m_localPlayer, MessageHud.MessageType.Center, text, 0, null);
+#endif
+
+#if DRAKELIBS_GRAFT
+    static System.Reflection.MethodInfo _showMessage;
+
+    /// <summary>
+    /// MessageHud.ShowMessage gained parameters across game versions, and grafted mods are released from builds against
+    /// older reference DLLs: find it by its first two parameters and fill the rest with their defaults.
+    /// </summary>
+    static void VanillaCenterMessage(string text)
+    {
+        var hud = MessageHud.instance;
+        if (hud == null) return;
+        try
+        {
+            if (_showMessage == null)
+                foreach (var m in typeof(MessageHud).GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+                {
+                    var ps = m.GetParameters();
+                    if (m.Name == "ShowMessage" && ps.Length >= 2 && ps[0].ParameterType == typeof(MessageHud.MessageType) && ps[1].ParameterType == typeof(string))
+                    {
+                        _showMessage = m;
+                        break;
+                    }
+                }
+            if (_showMessage == null) return;
+            var p = _showMessage.GetParameters();
+            var args = new object[p.Length];
+            args[0] = MessageHud.MessageType.Center;
+            args[1] = text;
+            for (var i = 2; i < p.Length; i++)
+                args[i] = p[i].HasDefaultValue ? p[i].DefaultValue : (p[i].ParameterType.IsValueType ? Activator.CreateInstance(p[i].ParameterType) : null);
+            _showMessage.Invoke(hud, args);
+        }
+        catch (Exception)
+        {
+            // No message is better than a crash.
+        }
+    }
 #endif
 
     static UkMessageTone ToTone(DrakeMessageKind kind) => kind switch
