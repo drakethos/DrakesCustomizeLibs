@@ -1,6 +1,6 @@
 # DrakeModsLibs
 
-## Unreleased
+## 1.1.0
 
 - **Icon.** Brass knot on the workshop brown. DrakeMods, Libs, and a short code panel.
 - **Patches only what installed mods use.** Libs' patches are in groups (item names, item looks, stacks, the inventory menu, craft discovery). A group is patched only when a mod asks for it (`DrakeLibs.Use`); the DrakeModsLibs package asks for every group, so mods that depend on it work as before.
