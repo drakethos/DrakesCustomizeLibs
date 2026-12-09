@@ -29,30 +29,38 @@ This release targets **Valheim 1.0** API changes (notably item-stand visual upda
 ## Required for
 
 - **LockSmith** (shared Lock|Rename tabs, wood UI, config sync)
-- **DrakesRenameit** (and any future DrakeMods that share display / config sync)
+- **DrakesRenameit**, **DrakesReskinIt**, **DrakesItemShop** (display, looks, tabs, config sync)
 
-## Compiled into each mod (no separate install)
+Mods that only need part of Libs don't require this package: they graft the module they use (see below), for example
+**DrakesServerTeams** carries just the UI toolkit.
 
-From this version on, Drake mods carry DrakeModsLibs **inside their own DLL**; players don't install DrakeModsLibs.
-Every mod has its own copy, and the copies cooperate at run time:
+## One source, two ways to use it
 
-- **One shared store.** Registries (display layers, edit rules, piece claims, inventory and piece tabs, key bindings,
-  events, permission profiles) live in one store all copies share (`Runtime/LibsShared`), so mods see each other's
-  registrations exactly as before.
-- **One patch owner.** The copy with the newest Libs version installs the Libs Harmony patches; the others don't. An
-  old standalone DrakeModsLibs 1.0.x still in a profile has its patches removed (log says it can be uninstalled).
-- **Settings unchanged.** `com.drakemods.libs.cfg` still exists and shows in configuration managers (a tiny settings
-  plugin, `CustomizeLibsPlugin`, that BepInEx loads once).
+- **The DrakeModsLibs package** (this mod): everything. Mods built around Libs depend on it.
+- **Grafted modules** (`Modules/`): a mod compiles in only the modules it needs from this same source, merged into its
+  own DLL as internal types. Today: `Core` (the shared store, always included) and `UI` (the UkWindow toolkit, messages,
+  GUI input blocking).
+
+Every copy (the package or a grafted module) cooperates through **one shared store** (`Runtime/LibsShared`, AppDomain
+data, BCL/Unity/Valheim types only, shapes only ever added to): one list of open windows, one Esc handler, one input
+block, shared registries, and **one patch owner** (the newest Libs).
+
+**Patch groups.** Libs' patches come in groups (`LibsFeature`: `ItemDisplay`, `ItemLook`, `Stacks`, `InventoryMenu`,
+`Discovery`). A group is patched only when a mod asks for it; the package asks for every group, so mods that depend on
+it work as before.
 
 For mod authors:
 
-- `DrakeModsLibs.DrakeLibs.Attach(this)` — call first in your plugin's `Awake`. Used by RenameIt, ReskinIt, ItemShop,
-  LockSmith and ServerTeams.
-- Build: set `<EmbedDrakeModsLibs>true</EmbedDrakeModsLibs>` and import `Embed/DrakeModsLibs.Embed.targets` after the
-  DrakeMod build targets (it merges Libs into your DLL with ILRepack after compiling). Keep
-  `[BepInDependency(CustomizeLibsPlugin.GUID, SoftDependency)]`.
-- New shared state goes into the shared store with BCL/Unity/Valheim types only, and its shape is additive: see
-  [docs/embedded-libs-design.md](docs/embedded-libs-design.md).
+- **Package:** depend on `DrakeMods-DrakeModsLibs` as before. Nothing else to call.
+- **Graft:** in `mod.package.props` set `<DrakeLibsModules>UI</DrakeLibsModules>`, and import
+  `DrakeModsLibs/Modules/DrakeModsLibs.Graft.targets` from your `Directory.Build.targets` (no DrakeModsLibs reference in
+  the csproj; the graft step adds it). Used by DrakesServerTeams.
+- `DrakeLibs.Attach(this)` / `DrakeLibs.Use(LibsFeature...)` — for a mod that carries the full Libs inside its DLL
+  (`Embed/DrakeModsLibs.Embed.targets`): join the shared store and ask for the patch groups it uses. The package does
+  this for itself.
+- A cross-mod tie-in that needs no Libs code (ServerTeams' Team Ward claim) can write to the shared store directly with
+  plain .NET types: see `API/PieceInteractionClaims.cs` for the shape.
+- Design notes: [docs/embedded-libs-design.md](docs/embedded-libs-design.md).
 
 ## Forge helpers (DrakeModsLibs.Forge)
 
@@ -223,8 +231,7 @@ UI Toolkit controls in one theme (dark wood, brass accent, Valheim's own fonts),
 ## Install
 
 1. Install **BepInEx** and **Jotunn** (see Thunderstore dependencies).
-2. Install the Drake mods you want. DrakeModsLibs comes inside each of them; a separate DrakeModsLibs install is no
-   longer needed (an old one left in a profile is switched off automatically and can be removed).
+2. Install **DrakeModsLibs** with the Drake mods that list it as a dependency (mod managers do this for you).
 
 Team: **DrakeMods** · Contact: Drakethos (Discord / email in the RenameIt page).
 
